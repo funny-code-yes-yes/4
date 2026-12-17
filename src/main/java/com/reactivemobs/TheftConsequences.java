@@ -78,6 +78,13 @@ import java.util.UUID;
 @EventBusSubscriber(modid = ReactiveMobs.MODID)
 public final class TheftConsequences {
     private static final String DATA_NAME = "reactive_mobs_player_placed";
+    private static final String VILLAGE_NAMES_DATA_NAME = "reactive_mobs_village_names";
+    private static final int VILLAGE_NAME_CENTER_TOLERANCE = 128;
+    private static final String[] VILLAGE_PRESET_NAMES = {
+            "Fern", "Willow", "Ash", "Birch", "Clover", "Moss", "Cedar", "Maple",
+            "Alder", "Juniper", "Elm", "Thistle", "Rowan", "Hollow", "Brook", "Meadow",
+            "Bramble", "Sage", "Flint", "Wren"
+    };
     private static final String TRADE_REFUSAL_TAG = "reactive_mobs_trade_refusal_until";
     private static final String VILLAGER_STANDING_TAG = "reactive_mobs_villager_standing";
     private static final String VILLAGER_STANDING_UNTIL_TAG = "reactive_mobs_villager_standing_until";
@@ -212,6 +219,91 @@ public final class TheftConsequences {
     private static PlacementData data(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(
                 new SavedData.Factory<>(PlacementData::new, PlacementData::load), DATA_NAME);
+    }
+
+    private static final class VillageNameData extends SavedData {
+        private final Map<String, String> names = new HashMap<>();
+
+        static VillageNameData load(CompoundTag tag, HolderLookup.Provider registries) {
+            VillageNameData data = new VillageNameData();
+            for (String key : tag.getAllKeys()) {
+                String name = tag.getString(key);
+                if (!name.isEmpty()) data.names.put(key, name);
+            }
+            return data;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+            for (Map.Entry<String, String> entry : names.entrySet()) {
+                tag.putString(entry.getKey(), entry.getValue());
+            }
+            return tag;
+        }
+
+        private String anchorKey(int x, int z) {
+            return x + "," + z;
+        }
+
+        private String nameFor(ServerLevel level, VillageKey village) {
+            String exactKey = anchorKey(village.centerX(), village.centerZ());
+            String exact = names.get(exactKey);
+            if (exact != null) return exact;
+
+            String nearestKey = null;
+            String nearestName = null;
+            long nearestDistanceSquared = Long.MAX_VALUE;
+            for (Map.Entry<String, String> entry : names.entrySet()) {
+                int separator = entry.getKey().indexOf(',');
+                if (separator <= 0) continue;
+                try {
+                    int x = Integer.parseInt(entry.getKey().substring(0, separator));
+                    int z = Integer.parseInt(entry.getKey().substring(separator + 1));
+                    long dx = (long) x - village.centerX();
+                    long dz = (long) z - village.centerZ();
+                    long distanceSquared = dx * dx + dz * dz;
+                    if (distanceSquared <= (long) VILLAGE_NAME_CENTER_TOLERANCE
+                            * VILLAGE_NAME_CENTER_TOLERANCE
+                            && distanceSquared < nearestDistanceSquared) {
+                        nearestKey = entry.getKey();
+                        nearestName = entry.getValue();
+                        nearestDistanceSquared = distanceSquared;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed legacy or externally written entries.
+                }
+            }
+            if (nearestKey != null) {
+                names.put(exactKey, nearestName);
+                setDirty();
+                return nearestName;
+            }
+
+            Set<String> usedNames = new HashSet<>(names.values());
+            int hash = java.util.Objects.hash(village.dimension().location().toString(),
+                    village.centerX(), village.centerZ());
+            int start = Math.floorMod(hash, VILLAGE_PRESET_NAMES.length);
+            String name = VILLAGE_PRESET_NAMES[start];
+            if (usedNames.contains(name)) {
+                for (int offset = 1; offset <= VILLAGE_PRESET_NAMES.length; offset++) {
+                    String candidate = VILLAGE_PRESET_NAMES[
+                            Math.floorMod(start + offset, VILLAGE_PRESET_NAMES.length)];
+                    if (!usedNames.contains(candidate)) {
+                        name = candidate;
+                        break;
+                    }
+                }
+            }
+            names.put(exactKey, name);
+            setDirty();
+            return name;
+        }
+    }
+
+    private static VillageNameData villageNameData(ServerLevel level) {
+        return level.getDataStorage().computeIfAbsent(
+                new SavedData.Factory<>(VillageNameData::new, VillageNameData::load),
+                VILLAGE_NAMES_DATA_NAME);
     }
 
     private static boolean isVillageWoodBlock(BlockState state) {
@@ -835,7 +927,7 @@ public final class TheftConsequences {
         else if (stage == 1) status = "appreciated";
         else status = "neutral";
         String translationKey = "bossbar.reactive_mobs.village_reputation." + status;
-        String villageName = villagePresetName(village) + " Village";
+        String villageName = villagePresetName(player.serverLevel(), village) + " Village";
         if (player.hasEffect(MobEffects.HERO_OF_THE_VILLAGE)) {
             MobEffectInstance hero = player.getEffect(MobEffects.HERO_OF_THE_VILLAGE);
             return Component.translatable(translationKey, villageName,
@@ -851,13 +943,8 @@ public final class TheftConsequences {
         return Component.translatable(translationKey, villageName);
     }
 
-    private static String villagePresetName(VillageKey village) {
-        String[] names = {"Fern", "Willow", "Ash", "Birch", "Clover", "Moss", "Cedar", "Maple",
-                "Alder", "Juniper", "Elm", "Thistle", "Rowan", "Hollow", "Brook", "Meadow",
-                "Bramble", "Sage", "Flint", "Wren"};
-        int hash = java.util.Objects.hash(village.dimension().location().toString(),
-                village.centerX(), village.centerZ());
-        return names[Math.floorMod(hash, names.length)];
+    private static String villagePresetName(ServerLevel level, VillageKey village) {
+        return villageNameData(level).nameFor(level, village);
     }
 
     private static VillageSite nearbyVillageForBar(ServerLevel level, ServerPlayer player) {
