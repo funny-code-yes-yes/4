@@ -174,6 +174,7 @@ public final class Behaviors {
         SPIDER_WEB_CD.clear();
         PLAYER_WEB_CD.clear();
         GOLEM_RECOVERY.clear();
+        VILLAGE_GOLEM_DEFENSES.clear();
         REACH_CACHE.clear();
         CROUCHED_MOBS.clear();
         TheftConsequences.clearTransientState();
@@ -222,6 +223,7 @@ public final class Behaviors {
     private record TickCooldown(ResourceKey<Level> dimension, long tick) {}
     private record PendingShieldDisable(ResourceKey<Level> dimension, long tick) {}
     private record ShieldTarget(ResourceKey<Level> dimension, UUID player, long lastTargetedTick) {}
+    private record VillageGolemDefense(ResourceKey<Level> dimension, UUID attacker, long expiresAt) {}
     private record ShieldBlock(ResourceKey<Level> dimension, long tick) {}
     private record ReachCheck(ResourceKey<Level> dimension, long tick, boolean unreachable) {}
     private record DescentPlan(ResourceKey<Level> dimension, BlockPos edge, long computedAt) {}
@@ -338,6 +340,7 @@ public final class Behaviors {
     private static final Map<UUID, TickCooldown> SPIDER_WEB_CD = new HashMap<>();
     private static final Map<UUID, TickCooldown> PLAYER_WEB_CD = new HashMap<>();
     private static final Map<UUID, GolemRecovery> GOLEM_RECOVERY = new HashMap<>();
+    private static final Map<UUID, VillageGolemDefense> VILLAGE_GOLEM_DEFENSES = new HashMap<>();
     private static final Map<UUID, ReachCheck> REACH_CACHE = new HashMap<>();
     private static final Map<UUID, ResourceKey<Level>> CROUCHED_MOBS = new HashMap<>();
     private static final Map<UUID, ResourceKey<Level>> CRAWLING_ZOMBIES = new HashMap<>();
@@ -558,7 +561,7 @@ public final class Behaviors {
         }
 
         // Village defence (mob attackers)
-        if (source.getEntity() instanceof Monster mobAttacker
+        if (source.getEntity() instanceof Mob mobAttacker && mobAttacker instanceof Enemy
                 && (victim instanceof Villager || victim instanceof IronGolem)) {
             villageAlarm(level, victim, mobAttacker, now);
         }
@@ -675,14 +678,53 @@ public final class Behaviors {
     }
 
     // ---- Village defence: golems rally to a hurt villager/golem, villagers spread panic ----
-    private static void villageAlarm(ServerLevel level, LivingEntity victim, Monster attacker, long now) {
+    private static void villageAlarm(ServerLevel level, LivingEntity victim, Mob attacker, long now) {
         for (IronGolem g : level.getEntitiesOfClass(IronGolem.class,
-                victim.getBoundingBox().inflate(28), e -> e.isAlive() && e != victim)) {
-            if (g.getTarget() == null) g.setTarget(attacker);
+                victim.getBoundingBox().inflate(28), Entity::isAlive)) {
+            GOLEM_RECOVERY.remove(g.getUUID());
+            VILLAGE_GOLEM_DEFENSES.put(g.getUUID(), new VillageGolemDefense(
+                    level.dimension(), attacker.getUUID(), now + 20 * 10));
         }
         for (Villager v : level.getEntitiesOfClass(Villager.class,
                 victim.getBoundingBox().inflate(16), e -> e != victim && e.isAlive())) {
             startFlee(v, now, 160, 1.2, attacker);
+        }
+    }
+
+    private static void updateVillageGolemDefense(ServerLevel level, long now) {
+        Iterator<Map.Entry<UUID, VillageGolemDefense>> defenses =
+                VILLAGE_GOLEM_DEFENSES.entrySet().iterator();
+        while (defenses.hasNext()) {
+            Map.Entry<UUID, VillageGolemDefense> entry = defenses.next();
+            VillageGolemDefense defense = entry.getValue();
+            if (!defense.dimension().equals(level.dimension())) continue;
+
+            Entity golemEntity = level.getEntity(entry.getKey());
+            Entity attackerEntity = level.getEntity(defense.attacker());
+            boolean golemAlive = golemEntity instanceof IronGolem golem && golem.isAlive();
+            boolean attackerAlive = attackerEntity instanceof Mob attacker && attacker.isAlive();
+            boolean attackerIsHostile = attackerEntity instanceof Enemy;
+            if (!VillageGolemDefensePolicy.shouldContinueDefense(golemAlive, attackerAlive,
+                    attackerIsHostile, now, defense.expiresAt())) {
+                if (golemEntity instanceof IronGolem golem && golem.getTarget() != null
+                        && golem.getTarget().getUUID().equals(defense.attacker())) {
+                    golem.setTarget(null);
+                    golem.getNavigation().stop();
+                }
+                defenses.remove();
+                continue;
+            }
+
+            IronGolem golem = (IronGolem) golemEntity;
+            Mob attacker = (Mob) attackerEntity;
+            LivingEntity currentTarget = golem.getTarget();
+            if (VillageGolemDefensePolicy.shouldRetarget(true,
+                    currentTarget instanceof Player, currentTarget == attacker)) {
+                golem.setTarget(attacker);
+                golem.getNavigation().moveTo(attacker, 1.0);
+            } else if (currentTarget == attacker && golem.getNavigation().isDone()) {
+                golem.getNavigation().moveTo(attacker, 1.0);
+            }
         }
     }
 
@@ -834,6 +876,7 @@ public final class Behaviors {
         long now = level.getGameTime();
         applyPendingShieldDisables(level, now);
         updateGolemPathRecovery(level, now);
+        updateVillageGolemDefense(level, now);
         runTargetJumps(level);
         runExtendedMeleeAttacks(level, now);
         runZombieActions(level, now);

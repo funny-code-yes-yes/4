@@ -43,8 +43,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CropBlock;
-import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.TorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -307,7 +307,8 @@ public final class TheftConsequences {
     }
 
     private static boolean isVillageWoodBlock(BlockState state) {
-        return state.is(BlockTags.LOGS) || state.is(BlockTags.PLANKS)
+        return state.getBlock() instanceof FenceGateBlock
+                || state.is(BlockTags.LOGS) || state.is(BlockTags.PLANKS)
                 || state.is(BlockTags.WOODEN_STAIRS) || state.is(BlockTags.WOODEN_SLABS)
                 || state.is(BlockTags.WOODEN_FENCES) || state.is(BlockTags.WOODEN_DOORS)
                 || state.is(BlockTags.WOODEN_TRAPDOORS)
@@ -359,7 +360,6 @@ public final class TheftConsequences {
 
     private static boolean isExemptVillageBlock(BlockState state) {
         return TheftPolicy.isExemptVillageBlock(
-                state.getBlock() instanceof FenceGateBlock,
                 state.is(Blocks.DIRT_PATH),
                 state.is(Blocks.SAND) || state.is(Blocks.RED_SAND));
     }
@@ -370,7 +370,7 @@ public final class TheftConsequences {
                 || isFreeShareBlock(state) || isFreeTerrain(state)
                 || TheftPolicy.isExemptDecoration(state.is(BlockTags.FLOWERS),
                         state.getBlock() instanceof TorchBlock,
-                        state.getBlock() instanceof FenceBlock,
+                        state.getBlock() instanceof FenceBlock && !state.is(BlockTags.WOODEN_FENCES),
                         state.is(Blocks.FERN) || state.is(Blocks.LARGE_FERN),
                         state.getBlock() instanceof ButtonBlock)) return false;
         boolean villageStorage = VILLAGE_STORAGE_BLOCKS.contains(state.getBlock());

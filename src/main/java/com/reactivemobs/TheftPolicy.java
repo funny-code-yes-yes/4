@@ -12,8 +12,8 @@ final class TheftPolicy {
         return flower || torch || fence || fern || button;
     }
 
-    static boolean isExemptVillageBlock(boolean fenceGate, boolean dirtPath, boolean sand) {
-        return fenceGate || dirtPath || sand;
+    static boolean isExemptVillageBlock(boolean dirtPath, boolean sand) {
+        return dirtPath || sand;
     }
 
     static boolean isVillageWoodTheft(boolean woodenBlock, boolean nearVillagerOrGolem) {
@@ -43,7 +43,9 @@ final class TheftPolicy {
                                      boolean villageWoodBlock, boolean freeShareBlock,
                                      boolean naturalTreeFeature, boolean villageStructure,
                                      boolean freeTerrain) {
+        boolean recognizedProperty = villageFixture || villageStorage || villageWoodBlock;
         return !freeShareBlock && !naturalTreeFeature && !freeTerrain
+                && recognizedProperty
                 && (villageStructure
                 || (nearResidents && villageFixture)
                 || (villageStorage && nearStorageResidents)

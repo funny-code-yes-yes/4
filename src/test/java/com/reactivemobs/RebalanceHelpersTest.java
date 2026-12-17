@@ -25,21 +25,20 @@ class RebalanceHelpersTest {
     }
 
     @Test
-    void fenceGatesPathBlocksAndSandAreExemptFromVillageHostility() {
-        assertTrue(TheftPolicy.isExemptVillageBlock(true, false, false));
-        assertTrue(TheftPolicy.isExemptVillageBlock(false, true, false));
-        assertTrue(TheftPolicy.isExemptVillageBlock(false, false, true));
-        assertFalse(TheftPolicy.isExemptVillageBlock(false, false, false));
+    void villagePathsAndSandAreExemptButWoodenGatesCanCountAsVillageProperty() {
+        assertTrue(TheftPolicy.isExemptVillageBlock(true, false));
+        assertTrue(TheftPolicy.isExemptVillageBlock(false, true));
+        assertFalse(TheftPolicy.isExemptVillageBlock(false, false));
+        assertTrue(TheftPolicy.isVillageProperty(false, false, false, false,
+                true, false, false, true));
     }
 
     @Test
     void exemptVillageTraversalAndTerrainBlocksNeverTriggerTheft() {
         assertFalse(TheftPolicy.triggersTheft(
-                !TheftPolicy.isExemptVillageBlock(true, false, false), false, false));
+                !TheftPolicy.isExemptVillageBlock(true, false), false, false));
         assertFalse(TheftPolicy.triggersTheft(
-                !TheftPolicy.isExemptVillageBlock(false, true, false), false, false));
-        assertFalse(TheftPolicy.triggersTheft(
-                !TheftPolicy.isExemptVillageBlock(false, false, true), false, false));
+                !TheftPolicy.isExemptVillageBlock(false, true), false, false));
     }
 
     @Test
@@ -63,7 +62,11 @@ class RebalanceHelpersTest {
         assertFalse(TheftPolicy.isVillageProperty(true, false, false, false, true, false, true, false));
         assertTrue(TheftPolicy.isVillageProperty(false, false, true, true, false, false, false, false));
         assertFalse(TheftPolicy.isVillageProperty(false, false, true, false, false, false, false, false));
-        assertTrue(TheftPolicy.isVillageProperty(false, false, false, false, false, false, false, true));
+        assertFalse(TheftPolicy.isVillageProperty(false, false, false, false, false, false, false, true));
+        assertTrue(TheftPolicy.isVillageProperty(false, true, false, false, false,
+                false, false, true));
+        assertTrue(TheftPolicy.isVillageProperty(false, false, false, false, true,
+                false, false, true));
         assertFalse(TheftPolicy.isVillageProperty(false, false, false, false, false, true, false, true));
         assertFalse(TheftPolicy.isVillageProperty(false, false, false, false, false, false, true, true));
         assertTrue(TheftPolicy.isFreeShareBlock(false, true));
@@ -100,6 +103,23 @@ class RebalanceHelpersTest {
         assertFalse(BlacksmithCombatPolicy.shouldAttack(true, true, false, 1, 20, 20));
         assertFalse(BlacksmithCombatPolicy.shouldAttack(true, true, true, 6.26, 20, 20));
         assertFalse(BlacksmithCombatPolicy.shouldAttack(true, true, true, 1, 19, 20));
+    }
+
+    @Test
+    void villageGolemsKeepBackingUpVillagersAgainstTheAttacker() {
+        assertTrue(VillageGolemDefensePolicy.shouldContinueDefense(
+                true, true, true, 100, 200));
+        assertFalse(VillageGolemDefensePolicy.shouldContinueDefense(
+                true, true, true, 200, 200));
+        assertFalse(VillageGolemDefensePolicy.shouldContinueDefense(
+                true, true, false, 100, 200));
+        assertFalse(VillageGolemDefensePolicy.shouldContinueDefense(
+                false, true, true, 100, 200));
+
+        assertTrue(VillageGolemDefensePolicy.shouldRetarget(true, false, false));
+        assertFalse(VillageGolemDefensePolicy.shouldRetarget(true, true, false));
+        assertFalse(VillageGolemDefensePolicy.shouldRetarget(true, false, true));
+        assertFalse(VillageGolemDefensePolicy.shouldRetarget(false, false, false));
     }
 
     @Test
