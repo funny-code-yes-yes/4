@@ -3,10 +3,8 @@ package com.reactivemobs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 
@@ -40,8 +38,10 @@ final class PiglinToolPolicy {
 
     // Shared dig helpers remain for zombie mining; Piglins no longer call them.
     static boolean isDiggableByTool(BlockState state, Item item) {
-        return (item instanceof PickaxeItem && ZombieDigPolicy.isPickaxeBlock(state))
-                || (item instanceof AxeItem && state.is(BlockTags.MINEABLE_WITH_AXE));
+        return (item.builtInRegistryHolder().is(net.minecraft.tags.ItemTags.PICKAXES)
+                && ZombieDigPolicy.isPickaxeBlock(state))
+                || (item.builtInRegistryHolder().is(net.minecraft.tags.ItemTags.AXES)
+                && state.is(BlockTags.MINEABLE_WITH_AXE));
     }
 
     static boolean canBreakBlock(boolean mobGriefing, boolean bastionStructureBlock,

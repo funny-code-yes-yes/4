@@ -16,16 +16,21 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.IronGolem;
-import net.minecraft.world.entity.animal.horse.AbstractHorse;
-import net.minecraft.world.entity.animal.horse.Horse;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.golem.IronGolem;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
+import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
+import net.minecraft.world.entity.monster.spider.Spider;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.*;
@@ -35,19 +40,17 @@ import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.warden.Warden;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.raid.Raider;
-import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.boat.Boat;
 import net.minecraft.world.item.*;
-import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.EntityTypeTags;
@@ -62,8 +65,9 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ClipContext;
@@ -272,7 +276,7 @@ public final class Behaviors {
         }
 
         private boolean holdsPickaxe() {
-            return zombie.getMainHandItem().getItem() instanceof PickaxeItem;
+            return zombie.getMainHandItem().is(ItemTags.PICKAXES);
         }
 
         @Override
@@ -333,7 +337,7 @@ public final class Behaviors {
     private static final Map<UUID, ReachCheck> REACH_CACHE = new HashMap<>();
     private static final Map<UUID, ResourceKey<Level>> CROUCHED_MOBS = new HashMap<>();
     private static final Map<UUID, ResourceKey<Level>> CRAWLING_ZOMBIES = new HashMap<>();
-    private static final ResourceLocation CROUCH_SPEED_ID = ResourceLocation.fromNamespaceAndPath("reactive_mobs", "crouch_slow");
+    private static final Identifier CROUCH_SPEED_ID = Identifier.fromNamespaceAndPath("reactive_mobs", "crouch_slow");
 
     private static boolean isEnd(Level w) { return w.dimension() == Level.END; }
 
@@ -410,7 +414,7 @@ public final class Behaviors {
 
         if (source.getEntity() instanceof LivingEntity attacker) {
             boolean axeMeleeAttack = source.getDirectEntity() == attacker
-                    && attacker.getMainHandItem().getItem() instanceof AxeItem;
+                    && attacker.getMainHandItem().is(ItemTags.AXES);
             if (ShieldPolicy.shouldDisable(axeMeleeAttack, shieldBlocking, blockedByShield,
                     zombie.getTicksUsingItem())) {
                 PENDING_SHIELD_DISABLES.put(zombie.getUUID(),
@@ -1486,7 +1490,7 @@ public final class Behaviors {
                     }
                 }
                 // Shovel zombies are driven entirely by ShovelPillarGoal.
-                if (zombie.getMainHandItem().getItem() instanceof ShovelItem) {
+                if (zombie.getMainHandItem().is(ItemTags.SHOVELS)) {
                     clearToolDigProgress(level, zombie);
                     continue;
                 }
@@ -1514,8 +1518,7 @@ public final class Behaviors {
                 }
 
                 ItemStack hand = zombie.getMainHandItem();
-                Item heldItem = hand.getItem();
-                if (!(heldItem instanceof PickaxeItem)) {
+                if (!hand.is(ItemTags.PICKAXES)) {
                     clearToolDigProgress(level, zombie);
                     continue;
                 }
@@ -2207,8 +2210,8 @@ public final class Behaviors {
 
     private static boolean wearingFullDiamondOrBetter(Player player) {
         for (int i = 0; i < ARMOR_SLOTS.length; i++) {
-            if (!(player.getItemBySlot(ARMOR_SLOTS[i]).getItem() instanceof ArmorItem armor)
-                    || armor.getDefense() < DIAMOND_ARMOR_DEFENSE[i]) {
+            ItemStack armor = player.getItemBySlot(ARMOR_SLOTS[i]);
+            if (Gearing.armorDefense(armor, ARMOR_SLOTS[i]) < DIAMOND_ARMOR_DEFENSE[i]) {
                 return false;
             }
         }
@@ -2342,7 +2345,7 @@ public final class Behaviors {
         ItemStack offhand = player.getOffhandItem();
         boolean nugget = offhand.is(Items.GOLD_NUGGET);
         boolean ingot = offhand.is(Items.GOLD_INGOT);
-        boolean armorOffhand = offhand.getItem() instanceof ArmorItem;
+        boolean armorOffhand = offhand.has(DataComponents.EQUIPPABLE);
         return PiglinHostilityPolicy.detectionRadius(baseRadius, nugget, ingot, armorOffhand);
     }
 
@@ -2407,8 +2410,8 @@ public final class Behaviors {
 
             ItemStack stack = new ItemStack(Items.SPLASH_POTION);
             stack.set(DataComponents.POTION_CONTENTS, contents);
-            ThrownPotion potion = new ThrownPotion(level, witch);
-            potion.setItem(stack);
+            net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion potion =
+                    new net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion(level, witch, stack);
             Vec3 vel = target.getDeltaMovement();
             double dx = target.getX() + vel.x - witch.getX();
             double dz = target.getZ() + vel.z - witch.getZ();

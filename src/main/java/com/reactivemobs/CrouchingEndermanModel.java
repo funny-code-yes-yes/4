@@ -1,20 +1,19 @@
 package com.reactivemobs;
 
-import net.minecraft.client.model.EndermanModel;
+import net.minecraft.client.model.monster.enderman.EndermanModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.client.renderer.entity.state.EndermanRenderState;
 
 /** Re-applies humanoid crouching offsets after EndermanModel resets its tall-limb pose. */
-public class CrouchingEndermanModel extends EndermanModel<EnderMan> {
+public class CrouchingEndermanModel extends EndermanModel<EndermanRenderState> {
     public CrouchingEndermanModel(ModelPart root) {
         super(root);
     }
 
     @Override
-    public void setupAnim(EnderMan enderman, float limbSwing, float limbSwingAmount,
-                          float ageInTicks, float netHeadYaw, float headPitch) {
-        super.setupAnim(enderman, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
-        if (!enderman.isCrouching()) return;
+    public void setupAnim(EndermanRenderState state) {
+        super.setupAnim(state);
+        if (!state.isCrouching) return;
 
         body.xRot = 0.5F;
         body.y += 3.2F;

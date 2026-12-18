@@ -5,9 +5,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.level.block.Blocks;
 
 /** Lets a shovel zombie nerd-pole up to a player: center, jump, place dirt underfoot, repeat. */
@@ -32,7 +31,7 @@ final class ShovelPillarGoal extends Goal {
     /** The player being climbed towards, or null if there is no reason to pole. */
     private Player target() {
         if (!zombie.isAlive() || zombie.isBaby() || blocksLeft() <= 0
-                || !(zombie.getMainHandItem().getItem() instanceof ShovelItem)
+                || !zombie.getMainHandItem().is(net.minecraft.tags.ItemTags.SHOVELS)
                 || !(zombie.getTarget() instanceof Player player)
                 || !player.isAlive() || player.isCreative() || player.isSpectator()
                 || Behaviors.isFleeing(zombie)) return null;

@@ -5,10 +5,10 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.armortrim.ArmorTrim;
-import net.minecraft.world.item.armortrim.TrimMaterial;
-import net.minecraft.world.item.armortrim.TrimPattern;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.equipment.trim.ArmorTrim;
+import net.minecraft.world.item.equipment.trim.TrimMaterial;
+import net.minecraft.world.item.equipment.trim.TrimPattern;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -22,15 +22,18 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.monster.ZombifiedPiglin;
+import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
+import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
+import net.minecraft.world.entity.monster.spider.Spider;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.animal.equine.SkeletonHorse;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -65,11 +68,11 @@ public final class Gearing {
     private static final List<Holder<MobEffect>> RARE_EFFECTS = List.of(
             MobEffects.FIRE_RESISTANCE, MobEffects.MOVEMENT_SPEED,
             MobEffects.JUMP, MobEffects.REGENERATION);
-    private static final ResourceLocation HP_ID = ResourceLocation.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_hp");
-    private static final ResourceLocation DMG_ID = ResourceLocation.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_damage");
-    private static final ResourceLocation SPD_ID = ResourceLocation.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_speed");
-    private static final ResourceLocation NETHER_DMG_ID = ResourceLocation.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_nether_damage");
-    private static final ResourceLocation NETHER_SPD_ID = ResourceLocation.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_nether_speed");
+    private static final Identifier HP_ID = Identifier.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_hp");
+    private static final Identifier DMG_ID = Identifier.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_damage");
+    private static final Identifier SPD_ID = Identifier.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_speed");
+    private static final Identifier NETHER_DMG_ID = Identifier.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_nether_damage");
+    private static final Identifier NETHER_SPD_ID = Identifier.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_nether_speed");
 
     // tier index: 0 leather, 1 gold, 2 chain, 3 iron, 4 diamond
     private static final Item[][] ARMOR = {
@@ -86,17 +89,26 @@ public final class Gearing {
 
     public static float gearScore(Player p) {
         float s = 0;
-        for (ItemStack st : p.getArmorSlots()) {
-            ArmorItem armor = st.getItem() instanceof ArmorItem item ? item : null;
+        for (EquipmentSlot slot : SLOTS) {
+            ItemStack st = p.getItemBySlot(slot);
             float enchantmentScore = 0;
             for (var enchantment : st.getAllEnchantments(p.level().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)).entrySet()) {
                 enchantmentScore += Math.min(enchantment.getIntValue(), 4) * 0.5f;
             }
             s += MobGearPolicy.armorScoreContribution(true,
-                    armor == null ? 0 : armor.getDefense(),
-                    armor == null ? 0 : armor.getToughness(), enchantmentScore);
+                    armorDefense(st, slot), armorToughness(st, slot), enchantmentScore);
         }
         return Math.min(s, 45f);
+    }
+
+    static float armorDefense(ItemStack stack, EquipmentSlot slot) {
+        return (float) stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS,
+                ItemAttributeModifiers.EMPTY).compute(Attributes.ARMOR, 0.0, slot);
+    }
+
+    static float armorToughness(ItemStack stack, EquipmentSlot slot) {
+        return (float) stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS,
+                ItemAttributeModifiers.EMPTY).compute(Attributes.ARMOR_TOUGHNESS, 0.0, slot);
     }
 
     private static boolean getsStats(Mob m) {
@@ -269,7 +281,7 @@ public final class Gearing {
         if (resistance != null) resistance.setBaseValue(0.0);
     }
 
-    private static void add(Mob m, Holder<Attribute> attr, ResourceLocation id, double v,
+    private static void add(Mob m, Holder<Attribute> attr, Identifier id, double v,
                             AttributeModifier.Operation op) {
         AttributeInstance inst = m.getAttribute(attr);
         if (inst == null || v == 0 || inst.getModifier(id) != null) return;
@@ -379,8 +391,10 @@ public final class Gearing {
         for (int i = 0; i < SLOTS.length; i++) {
             EquipmentSlot slot = SLOTS[i];
             ItemStack current = piglin.getItemBySlot(slot);
-            boolean currentIsGold = current.getItem() instanceof ArmorItem armor
-                    && armor.getMaterial() == ArmorMaterials.GOLD;
+            boolean currentIsGold = current.is(Items.GOLDEN_HELMET)
+                    || current.is(Items.GOLDEN_CHESTPLATE)
+                    || current.is(Items.GOLDEN_LEGGINGS)
+                    || current.is(Items.GOLDEN_BOOTS);
             if (currentIsGold) {
                 piglin.setItemSlot(slot, maybeEnchant(current.copy(), score, diff, rnd,
                         piglin.level().registryAccess()));
@@ -501,9 +515,9 @@ public final class Gearing {
                 : mob instanceof AbstractSkeleton ? "wild"
                 : "sentry";
         Holder<TrimMaterial> trimMaterial = mob.level().registryAccess().lookupOrThrow(Registries.TRIM_MATERIAL)
-                .getOrThrow(ResourceKey.create(Registries.TRIM_MATERIAL, ResourceLocation.withDefaultNamespace(material)));
+                .getOrThrow(ResourceKey.create(Registries.TRIM_MATERIAL, Identifier.withDefaultNamespace(material)));
         Holder<TrimPattern> trimPattern = mob.level().registryAccess().lookupOrThrow(Registries.TRIM_PATTERN)
-                .getOrThrow(ResourceKey.create(Registries.TRIM_PATTERN, ResourceLocation.withDefaultNamespace(pattern)));
+                .getOrThrow(ResourceKey.create(Registries.TRIM_PATTERN, Identifier.withDefaultNamespace(pattern)));
         armor.set(DataComponents.TRIM, new ArmorTrim(trimMaterial, trimPattern));
     }
 
@@ -546,7 +560,7 @@ public final class Gearing {
         ItemStack held = mob.getMainHandItem();
         if (held.is(Items.BOW) || held.getItem() instanceof net.minecraft.world.item.DiggerItem
                 || held.getItem() instanceof net.minecraft.world.item.SwordItem
-                || held.getItem() instanceof net.minecraft.world.item.AxeItem) {
+                || held.is(net.minecraft.tags.ItemTags.AXES)) {
             mob.setDropChance(EquipmentSlot.MAINHAND, chance);
         }
     }

@@ -5,18 +5,19 @@ import com.mojang.math.Axis;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.renderer.entity.AbstractZombieRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.client.renderer.entity.state.ZombieRenderState;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 
 /** Renders zombies and husks with {@link ShieldZombieModel} so a raised shield is posed like a player's. */
-public class ShieldZombieRenderer extends AbstractZombieRenderer<Zombie, ShieldZombieModel<Zombie>> {
-    private final ResourceLocation texture;
+public class ShieldZombieRenderer extends AbstractZombieRenderer<Zombie, ZombieRenderState,
+        ShieldZombieModel<ZombieRenderState>> {
+    private final Identifier texture;
     private final float modelScale;
 
     public ShieldZombieRenderer(EntityRendererProvider.Context context, ModelLayerLocation layer,
                                 ModelLayerLocation innerArmor, ModelLayerLocation outerArmor,
-                                ResourceLocation texture, float modelScale) {
+                                Identifier texture, float modelScale) {
         super(context,
                 new ShieldZombieModel<>(context.bakeLayer(layer)),
                 new ShieldZombieModel<>(context.bakeLayer(innerArmor)),
@@ -26,23 +27,23 @@ public class ShieldZombieRenderer extends AbstractZombieRenderer<Zombie, ShieldZ
     }
 
     @Override
-    protected void scale(Zombie zombie, PoseStack poseStack, float partialTick) {
+    protected void scale(ZombieRenderState state, PoseStack poseStack) {
         poseStack.scale(modelScale, modelScale, modelScale);
-        super.scale(zombie, poseStack, partialTick);
+        super.scale(state, poseStack);
     }
 
     @Override
-    protected void setupRotations(Zombie zombie, PoseStack poseStack, float ageInTicks,
-                                  float rotationYaw, float partialTick, float scale) {
-        super.setupRotations(zombie, poseStack, ageInTicks, rotationYaw, partialTick, scale);
-        if (zombie.getPose() != Pose.SWIMMING) return;
+    protected void setupRotations(ZombieRenderState state, PoseStack poseStack,
+                                  float bodyRot, float entityScale) {
+        super.setupRotations(state, poseStack, bodyRot, entityScale);
+        if (!state.hasPose(net.minecraft.world.entity.Pose.SWIMMING)) return;
 
         poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
         poseStack.translate(0.0F, -1.0F, 0.3F);
     }
 
     @Override
-    public ResourceLocation getTextureLocation(Zombie zombie) {
+    public Identifier getTextureLocation(ZombieRenderState state) {
         return texture;
     }
 }

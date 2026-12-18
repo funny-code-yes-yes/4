@@ -1,7 +1,7 @@
 package com.reactivemobs;
 
 import net.minecraft.client.model.geom.ModelLayers;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -18,10 +18,10 @@ public final class ShieldZombieClient {
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(EntityType.ZOMBIE, context -> new ShieldZombieRenderer(context,
                 ModelLayers.ZOMBIE, ModelLayers.ZOMBIE_INNER_ARMOR, ModelLayers.ZOMBIE_OUTER_ARMOR,
-                ResourceLocation.withDefaultNamespace("textures/entity/zombie/zombie.png"), 1.0F));
+                Identifier.withDefaultNamespace("textures/entity/zombie/zombie.png"), 1.0F));
         event.registerEntityRenderer(EntityType.HUSK, context -> new ShieldZombieRenderer(context,
                 ModelLayers.HUSK, ModelLayers.HUSK_INNER_ARMOR, ModelLayers.HUSK_OUTER_ARMOR,
-                ResourceLocation.withDefaultNamespace("textures/entity/zombie/husk.png"), 1.0625F));
+                Identifier.withDefaultNamespace("textures/entity/zombie/husk.png"), 1.0625F));
         event.registerEntityRenderer(EntityType.ENDERMAN, CrouchingEndermanRenderer::new);
         event.registerEntityRenderer(EntityType.WITHER_SKELETON, CrouchingWitherSkeletonRenderer::new);
     }

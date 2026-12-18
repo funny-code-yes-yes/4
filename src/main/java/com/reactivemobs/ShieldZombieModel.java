@@ -1,12 +1,11 @@
 package com.reactivemobs;
 
-import net.minecraft.client.model.ZombieModel;
+import net.minecraft.client.model.monster.zombie.ZombieModel;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.entity.state.ZombieRenderState;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.Items;
 
 /**
@@ -14,26 +13,26 @@ import net.minecraft.world.item.Items;
  * (HumanoidModel.ArmPose.BLOCK). Vanilla's zombie arm animation runs after the pose and
  * overwrites it, so the pose is re-applied once the zombie animation has finished.
  */
-public class ShieldZombieModel<T extends Zombie> extends ZombieModel<T> {
+public class ShieldZombieModel<S extends ZombieRenderState> extends ZombieModel<S> {
     public ShieldZombieModel(ModelPart root) {
         super(root);
     }
 
     @Override
-    public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks,
-                          float netHeadYaw, float headPitch) {
-        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
-        if (entity.getPose() == net.minecraft.world.entity.Pose.SWIMMING) {
-            setupCrawlAnimation(ageInTicks);
+    public void setupAnim(S state) {
+        super.setupAnim(state);
+        if (state.hasPose(Pose.SWIMMING)) {
+            setupCrawlAnimation(state.ageInTicks);
             return;
         }
-        if (!entity.isUsingItem() || entity.getUsedItemHand() != InteractionHand.OFF_HAND
-                || !entity.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.SHIELD)) return;
+        if (!state.isUsingItem || state.useItemHand != net.minecraft.world.InteractionHand.OFF_HAND) return;
 
-        boolean offhandIsLeft = entity.getMainArm() == HumanoidArm.RIGHT;
+        boolean offhandIsLeft = state.mainArm == HumanoidArm.RIGHT;
+        if (!(offhandIsLeft ? state.leftHandItemStack : state.rightHandItemStack).is(Items.SHIELD)) return;
         ModelPart arm = offhandIsLeft ? this.leftArm : this.rightArm;
-        float walkSwing = Mth.cos(limbSwing * 0.6662F + (offhandIsLeft ? 0.0F : (float) Math.PI))
-                * 2.0F * limbSwingAmount * 0.5F;
+        float walkSwing = Mth.cos(state.walkAnimationPos * 0.6662F
+                + (offhandIsLeft ? 0.0F : (float) Math.PI))
+                * 2.0F * state.walkAnimationSpeed * 0.5F;
         arm.xRot = walkSwing * 0.5F - 0.9424779F;
         arm.yRot = offhandIsLeft ? (float) (Math.PI / 6) : (float) (-Math.PI / 6);
         arm.zRot = 0.0F;

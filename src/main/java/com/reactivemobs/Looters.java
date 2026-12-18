@@ -7,12 +7,12 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.monster.AbstractSkeleton;
-import net.minecraft.world.entity.monster.Vindicator;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
+import net.minecraft.world.entity.monster.illager.Vindicator;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.item.*;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -34,8 +34,8 @@ public final class Looters {
                 || m instanceof AbstractPiglin || m instanceof Vindicator;
     }
 
-    private static float protection(ItemStack s) {
-        return s.getItem() instanceof ArmorItem a ? a.getDefense() + a.getToughness() : 0f;
+    private static float protection(ItemStack stack, EquipmentSlot slot) {
+        return Gearing.armorDefense(stack, slot) + Gearing.armorToughness(stack, slot);
     }
 
     private static float attackDamage(ItemStack stack) {
@@ -56,7 +56,8 @@ public final class Looters {
         boolean took = false;
         for (EquipmentSlot slot : ARMOR) {
             ItemStack theirs = player.getItemBySlot(slot);
-            if (theirs.isEmpty() || protection(theirs) <= protection(mob.getItemBySlot(slot))) continue;
+            if (theirs.isEmpty()
+                    || protection(theirs, slot) <= protection(mob.getItemBySlot(slot), slot)) continue;
             player.setItemSlot(slot, ItemStack.EMPTY);
             mob.setItemSlot(slot, theirs);
             // 2.0F is vanilla's "always drops" value; 1.0F still needs a recent player hit.
@@ -70,7 +71,8 @@ public final class Looters {
             for (int i = 0; i < player.getInventory().items.size(); i++) {
                 ItemStack candidate = player.getInventory().items.get(i);
                 Item it = candidate.getItem();
-                float d = it instanceof SwordItem || it instanceof AxeItem ? attackDamage(candidate) : 0f;
+                float d = candidate.is(net.minecraft.tags.ItemTags.SWORDS)
+                        || candidate.is(net.minecraft.tags.ItemTags.AXES) ? attackDamage(candidate) : 0f;
                 if (d > bestDmg) { bestDmg = d; bestSlot = i; }
             }
             if (bestSlot >= 0) {
