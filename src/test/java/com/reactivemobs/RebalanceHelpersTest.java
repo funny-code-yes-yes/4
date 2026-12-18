@@ -130,6 +130,11 @@ class RebalanceHelpersTest {
                 124, 124, java.util.List.of("100,100", "300,300")));
         assertNull(VillageIdentityPolicy.nearestCanonicalAnchor(
                 140, 140, java.util.List.of("100,100")));
+        assertEquals(java.util.List.of("minecraft:overworld|110|110"),
+                VillageIdentityPolicy.matchingStorageKeys("minecraft:overworld", 100, 100,
+                        java.util.List.of("minecraft:overworld|110|110",
+                                "minecraft:the_nether|100|100",
+                                "minecraft:overworld|200|200")));
 
         assertTrue(VillageReputationBarPolicy.shouldKeepActiveVillage(true, true, false, false));
         assertTrue(VillageReputationBarPolicy.shouldKeepActiveVillage(true, true, true, true));
@@ -146,6 +151,14 @@ class RebalanceHelpersTest {
                 VillagerStandingPolicy.FINAL_WARNING, VillagerStandingPolicy.HOSTILE));
         assertEquals(VillagerStandingPolicy.HOSTILE, VillagerStandingPolicy.moreSevereState(
                 VillagerStandingPolicy.HOSTILE, VillagerStandingPolicy.FINAL_WARNING));
+        VillagerStandingPolicy.Resolution merged = VillagerStandingPolicy.mergeStanding(
+                VillagerStandingPolicy.FINAL_WARNING, 9_000,
+                VillagerStandingPolicy.HOSTILE, 7_000);
+        assertEquals(VillagerStandingPolicy.HOSTILE, merged.state());
+        assertEquals(7_000, merged.until());
+        assertEquals(9_000, VillagerStandingPolicy.mergeStanding(
+                VillagerStandingPolicy.HOSTILE, 7_000,
+                VillagerStandingPolicy.HOSTILE, 9_000).until());
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.reactivemobs;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 
 final class VillageIdentityPolicy {
     static final int MAX_CENTER_DRIFT = 48;
@@ -34,5 +36,25 @@ final class VillageIdentityPolicy {
             }
         }
         return nearest;
+    }
+
+    static List<String> matchingStorageKeys(String dimension, int x, int z,
+                                            Collection<String> storageKeys) {
+        List<String> matches = new ArrayList<>();
+        for (String key : storageKeys) {
+            int lastSeparator = key.lastIndexOf('|');
+            int previousSeparator = lastSeparator <= 0
+                    ? -1 : key.lastIndexOf('|', lastSeparator - 1);
+            if (previousSeparator <= 0
+                    || !key.substring(0, previousSeparator).equals(dimension)) continue;
+            try {
+                int keyX = Integer.parseInt(key.substring(previousSeparator + 1, lastSeparator));
+                int keyZ = Integer.parseInt(key.substring(lastSeparator + 1));
+                if (isSameVillageAnchor((long) x - keyX, (long) z - keyZ)) matches.add(key);
+            } catch (NumberFormatException ignored) {
+                // Skip malformed persisted keys.
+            }
+        }
+        return matches;
     }
 }

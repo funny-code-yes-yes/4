@@ -751,24 +751,10 @@ public final class TheftConsequences {
     private static void migrateNearbyVillageEntry(CompoundTag villageData, VillageKey village) {
         String currentKey = standingStorageKey(village);
         String dimension = village.dimension().location().toString();
-        List<String> matchingKeys = new ArrayList<>();
-        for (String candidateKey : new ArrayList<>(villageData.getAllKeys())) {
-            if (candidateKey.equals(currentKey)) continue;
-            int lastSeparator = candidateKey.lastIndexOf('|');
-            int previousSeparator = lastSeparator <= 0
-                    ? -1 : candidateKey.lastIndexOf('|', lastSeparator - 1);
-            if (previousSeparator <= 0
-                    || !candidateKey.substring(0, previousSeparator).equals(dimension)) continue;
-            try {
-                int x = Integer.parseInt(candidateKey.substring(previousSeparator + 1, lastSeparator));
-                int z = Integer.parseInt(candidateKey.substring(lastSeparator + 1));
-                long dx = (long) x - village.centerX();
-                long dz = (long) z - village.centerZ();
-                if (VillageIdentityPolicy.isSameVillageAnchor(dx, dz)) matchingKeys.add(candidateKey);
-            } catch (NumberFormatException ignored) {
-                // Ignore malformed stored village keys.
-            }
-        }
+        List<String> matchingKeys = VillageIdentityPolicy.matchingStorageKeys(
+                dimension, village.centerX(), village.centerZ(),
+                new ArrayList<>(villageData.getAllKeys()));
+        matchingKeys.remove(currentKey);
         if (matchingKeys.isEmpty()) return;
 
         CompoundTag merged = villageData.getCompound(currentKey).copy();
@@ -783,14 +769,11 @@ public final class TheftConsequences {
 
     private static void mergeVillageEntries(CompoundTag current, CompoundTag nearby) {
         if (nearby.contains("state")) {
-            int currentState = current.getInt("state");
-            int nearbyState = nearby.getInt("state");
-            int selectedState = VillagerStandingPolicy.moreSevereState(currentState, nearbyState);
-            long until = selectedState == currentState && selectedState == nearbyState
-                    ? Math.max(current.getLong("until"), nearby.getLong("until"))
-                    : selectedState == currentState ? current.getLong("until") : nearby.getLong("until");
-            current.putInt("state", selectedState);
-            current.putLong("until", until);
+            VillagerStandingPolicy.Resolution merged = VillagerStandingPolicy.mergeStanding(
+                    current.getInt("state"), current.getLong("until"),
+                    nearby.getInt("state"), nearby.getLong("until"));
+            current.putInt("state", merged.state());
+            current.putLong("until", merged.until());
         }
         if (nearby.contains("points")) {
             current.putInt("points", Math.max(current.getInt("points"), nearby.getInt("points")));

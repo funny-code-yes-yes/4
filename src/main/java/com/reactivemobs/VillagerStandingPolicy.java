@@ -54,6 +54,15 @@ final class VillagerStandingPolicy {
         return severity(second) > severity(first) ? second : first;
     }
 
+    static Resolution mergeStanding(int firstState, long firstUntil,
+                                    int secondState, long secondUntil) {
+        int state = moreSevereState(firstState, secondState);
+        long until = state == firstState && state == secondState
+                ? Math.max(firstUntil, secondUntil)
+                : state == firstState ? firstUntil : secondUntil;
+        return new Resolution(state, until);
+    }
+
     private static int severity(int state) {
         return switch (state) {
             case HOSTILE -> 3;
