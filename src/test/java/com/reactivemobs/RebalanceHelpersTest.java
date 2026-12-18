@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RebalanceHelpersTest {
@@ -116,10 +117,35 @@ class RebalanceHelpersTest {
         assertFalse(VillageGolemDefensePolicy.shouldContinueDefense(
                 false, true, true, 100, 200));
 
-        assertTrue(VillageGolemDefensePolicy.shouldRetarget(true, false, false));
-        assertFalse(VillageGolemDefensePolicy.shouldRetarget(true, true, false));
-        assertFalse(VillageGolemDefensePolicy.shouldRetarget(true, false, true));
-        assertFalse(VillageGolemDefensePolicy.shouldRetarget(false, false, false));
+        assertTrue(VillageGolemDefensePolicy.shouldRetarget(true, false));
+        assertFalse(VillageGolemDefensePolicy.shouldRetarget(true, true));
+        assertFalse(VillageGolemDefensePolicy.shouldRetarget(false, false));
+    }
+
+    @Test
+    void villageIdentityStaysStableAcrossResidentCenterDriftAndExileBarFollowsCurrentVillage() {
+        assertTrue(VillageIdentityPolicy.isSameVillageAnchor(24, 24));
+        assertFalse(VillageIdentityPolicy.isSameVillageAnchor(40, 40));
+        assertEquals("100,100", VillageIdentityPolicy.nearestCanonicalAnchor(
+                124, 124, java.util.List.of("100,100", "300,300")));
+        assertNull(VillageIdentityPolicy.nearestCanonicalAnchor(
+                140, 140, java.util.List.of("100,100")));
+
+        assertTrue(VillageReputationBarPolicy.shouldKeepActiveVillage(true, true, false, false));
+        assertTrue(VillageReputationBarPolicy.shouldKeepActiveVillage(true, true, true, true));
+        assertFalse(VillageReputationBarPolicy.shouldKeepActiveVillage(true, true, true, false));
+        assertFalse(VillageReputationBarPolicy.shouldKeepActiveVillage(true, false, false, false));
+        assertFalse(VillageReputationBarPolicy.shouldKeepActiveVillage(false, true, false, false));
+
+        VillagerStandingPolicy.Resolution stillExiled = VillagerStandingPolicy.resolve(
+                VillagerStandingPolicy.HOSTILE, 5_000, 6_000);
+        assertEquals(VillagerStandingPolicy.HOSTILE, stillExiled.state());
+        assertEquals(VillagerStandingPolicy.FINAL_WARNING,
+                VillagerStandingPolicy.resolve(stillExiled.state(), 6_000, stillExiled.until()).state());
+        assertEquals(VillagerStandingPolicy.HOSTILE, VillagerStandingPolicy.moreSevereState(
+                VillagerStandingPolicy.FINAL_WARNING, VillagerStandingPolicy.HOSTILE));
+        assertEquals(VillagerStandingPolicy.HOSTILE, VillagerStandingPolicy.moreSevereState(
+                VillagerStandingPolicy.HOSTILE, VillagerStandingPolicy.FINAL_WARNING));
     }
 
     @Test

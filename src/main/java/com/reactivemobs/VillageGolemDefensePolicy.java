@@ -8,8 +8,7 @@ final class VillageGolemDefensePolicy {
         return golemAlive && attackerAlive && attackerIsHostile && now < expiresAt;
     }
 
-    static boolean shouldRetarget(boolean defenseActive, boolean currentTargetIsPlayer,
-                                  boolean currentTargetIsAttacker) {
-        return defenseActive && !currentTargetIsPlayer && !currentTargetIsAttacker;
+    static boolean shouldRetarget(boolean defenseActive, boolean currentTargetIsAttacker) {
+        return defenseActive && !currentTargetIsAttacker;
     }
 }

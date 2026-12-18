@@ -40,6 +40,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.*;
@@ -475,6 +476,16 @@ public final class Behaviors {
     public static void onLivingChangeTarget(LivingChangeTargetEvent event) {
         if (!(event.getEntity() instanceof Mob mob)) return;
         LivingEntity target = event.getNewAboutToBeSetTarget();
+        if (mob instanceof IronGolem && mob.level() instanceof ServerLevel level) {
+            VillageGolemDefense defense = VILLAGE_GOLEM_DEFENSES.get(mob.getUUID());
+            if (defense != null && defense.dimension().equals(level.dimension())
+                    && level.getGameTime() < defense.expiresAt()
+                    && level.getEntity(defense.attacker()) instanceof Mob attacker
+                    && attacker.isAlive() && attacker instanceof Enemy) {
+                if (target != attacker) event.setNewAboutToBeSetTarget(attacker);
+                return;
+            }
+        }
         if (mob instanceof IronGolem golem && target instanceof ServerPlayer player) {
             GolemRecovery recovery = GOLEM_RECOVERY.get(mob.getUUID());
             if (recovery != null && recovery.dimension.equals(mob.level().dimension())
@@ -561,8 +572,8 @@ public final class Behaviors {
         }
 
         // Village defence (mob attackers)
-        if (source.getEntity() instanceof Mob mobAttacker && mobAttacker instanceof Enemy
-                && (victim instanceof Villager || victim instanceof IronGolem)) {
+        Mob mobAttacker = hostileMobAttacker(source);
+        if (mobAttacker != null && (victim instanceof Villager || victim instanceof IronGolem)) {
             villageAlarm(level, victim, mobAttacker, now);
         }
         if (victim instanceof Villager && source.getEntity() instanceof ServerPlayer hitter && !hitter.isCreative()) {
@@ -615,6 +626,16 @@ public final class Behaviors {
         }
 
         if (!player.isCreative() && !player.isSpectator()) packAlert(level, victim, player);
+    }
+
+    private static Mob hostileMobAttacker(DamageSource source) {
+        Entity attacker = source.getEntity();
+        if (attacker instanceof Mob mob && mob instanceof Enemy) return mob;
+        Entity direct = source.getDirectEntity();
+        if (direct instanceof Mob mob && mob instanceof Enemy) return mob;
+        if (direct instanceof Projectile projectile
+                && projectile.getOwner() instanceof Mob mob && mob instanceof Enemy) return mob;
+        return null;
     }
 
     /** Gold protection only holds until the player actually attacks a piglin; then the nearby pack may retaliate. */
@@ -684,6 +705,8 @@ public final class Behaviors {
             GOLEM_RECOVERY.remove(g.getUUID());
             VILLAGE_GOLEM_DEFENSES.put(g.getUUID(), new VillageGolemDefense(
                     level.dimension(), attacker.getUUID(), now + 20 * 10));
+            g.setTarget(attacker);
+            g.getNavigation().moveTo(attacker, 1.0);
         }
         for (Villager v : level.getEntitiesOfClass(Villager.class,
                 victim.getBoundingBox().inflate(16), e -> e != victim && e.isAlive())) {
@@ -718,8 +741,7 @@ public final class Behaviors {
             IronGolem golem = (IronGolem) golemEntity;
             Mob attacker = (Mob) attackerEntity;
             LivingEntity currentTarget = golem.getTarget();
-            if (VillageGolemDefensePolicy.shouldRetarget(true,
-                    currentTarget instanceof Player, currentTarget == attacker)) {
+            if (VillageGolemDefensePolicy.shouldRetarget(true, currentTarget == attacker)) {
                 golem.setTarget(attacker);
                 golem.getNavigation().moveTo(attacker, 1.0);
             } else if (currentTarget == attacker && golem.getNavigation().isDone()) {

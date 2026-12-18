@@ -1,12 +1,13 @@
-# Harder Than Hardcore HTHv0.2.25 (Prototype)
+# Harder Than Hardcore HTHv0.2.26 (Prototype)
 
 NeoForge 1.21.1 · Java 21. The core feature set is in place; this release begins focused bug-fixing and refinement.
 
 This is a separate NeoForge port; the repository root remains the Forge 1.20.1 project. It targets Minecraft 1.21.1, NeoForge 21.1.268, and Java 21.
 
-## 0.2.25 changes
-- Iron golems now maintain backup against any hostile mob that attacks a villager or another golem, unless the golem is already targeting a player.
-- Village griefing now counts recognized functional/building blocks and constructed wood in generated village structures or near residents; unrecognized structure blocks no longer count, and wooden fences/gates are protected consistently.
+## 0.2.26 changes
+- Village reputation now keeps a persisted center identity when villager/home fallback positions drift, and migrates nearby previous reputation/standing records so exile remains village-scoped after leaving and returning.
+- Exile bossbars switch to a newly identified village when entering it rather than temporarily sticking to a nearby village.
+- Golems immediately target a hostile attacker that hurts a villager or golem and maintain that backup target through vanilla target changes until the threat is gone or the defense timer expires.
 
 Build from this directory with `gradle test build`. The mod jar is written to `build/libs/`.
 

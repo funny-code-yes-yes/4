@@ -50,6 +50,19 @@ final class VillagerStandingPolicy {
         return state == WARNED || state == FINAL_WARNING;
     }
 
+    static int moreSevereState(int first, int second) {
+        return severity(second) > severity(first) ? second : first;
+    }
+
+    private static int severity(int state) {
+        return switch (state) {
+            case HOSTILE -> 3;
+            case FINAL_WARNING -> 2;
+            case WARNED -> 1;
+            default -> 0;
+        };
+    }
+
     static int warningPriceMultiplier(int state) {
         if (state == HOSTILE) return HOSTILE_PRICE_INCREASE;
         return state == FINAL_WARNING ? FINAL_WARNING_PRICE_INCREASE : WARNING_PRICE_INCREASE;

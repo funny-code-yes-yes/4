@@ -80,6 +80,7 @@ public final class TheftConsequences {
     private static final String DATA_NAME = "reactive_mobs_player_placed";
     private static final String VILLAGE_NAMES_DATA_NAME = "reactive_mobs_village_names";
     private static final int VILLAGE_NAME_CENTER_TOLERANCE = 128;
+    private static final String VILLAGE_IDENTITIES_DATA_NAME = "reactive_mobs_village_identities";
     private static final String[] VILLAGE_PRESET_NAMES = {
             "Fern", "Willow", "Ash", "Birch", "Clover", "Moss", "Cedar", "Maple",
             "Alder", "Juniper", "Elm", "Thistle", "Rowan", "Hollow", "Brook", "Meadow",
@@ -304,6 +305,60 @@ public final class TheftConsequences {
         return level.getDataStorage().computeIfAbsent(
                 new SavedData.Factory<>(VillageNameData::new, VillageNameData::load),
                 VILLAGE_NAMES_DATA_NAME);
+    }
+
+    private static final class VillageIdentityData extends SavedData {
+        private final Map<String, String> canonicalAnchors = new HashMap<>();
+
+        static VillageIdentityData load(CompoundTag tag, HolderLookup.Provider registries) {
+            VillageIdentityData data = new VillageIdentityData();
+            for (String key : tag.getAllKeys()) {
+                String value = tag.getString(key);
+                if (!value.isEmpty()) data.canonicalAnchors.put(key, value);
+            }
+            return data;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+            for (Map.Entry<String, String> entry : canonicalAnchors.entrySet()) {
+                tag.putString(entry.getKey(), entry.getValue());
+            }
+            return tag;
+        }
+
+        private BlockPos canonicalCenter(BlockPos center) {
+            String key = anchorKey(center.getX(), center.getZ());
+            String canonical = canonicalAnchors.get(key);
+            if (canonical == null) {
+                canonical = VillageIdentityPolicy.nearestCanonicalAnchor(
+                        center.getX(), center.getZ(), new HashSet<>(canonicalAnchors.values()));
+                if (canonical == null) canonical = key;
+                canonicalAnchors.put(key, canonical);
+                canonicalAnchors.putIfAbsent(canonical, canonical);
+                setDirty();
+            }
+
+            int separator = canonical.indexOf(',');
+            if (separator <= 0) return center.immutable();
+            try {
+                int x = Integer.parseInt(canonical.substring(0, separator));
+                int z = Integer.parseInt(canonical.substring(separator + 1));
+                return new BlockPos(x, center.getY(), z);
+            } catch (NumberFormatException ignored) {
+                return center.immutable();
+            }
+        }
+
+        private static String anchorKey(int x, int z) {
+            return x + "," + z;
+        }
+    }
+
+    private static VillageIdentityData villageIdentityData(ServerLevel level) {
+        return level.getDataStorage().computeIfAbsent(
+                new SavedData.Factory<>(VillageIdentityData::new, VillageIdentityData::load),
+                VILLAGE_IDENTITIES_DATA_NAME);
     }
 
     private static boolean isVillageWoodBlock(BlockState state) {
@@ -692,6 +747,56 @@ public final class TheftConsequences {
                 village.centerX(), village.centerZ());
     }
 
+    private static void migrateNearbyVillageEntry(CompoundTag villageData, VillageKey village) {
+        String currentKey = standingStorageKey(village);
+        String dimension = village.dimension().location().toString();
+        List<String> matchingKeys = new ArrayList<>();
+        for (String candidateKey : new ArrayList<>(villageData.getAllKeys())) {
+            if (candidateKey.equals(currentKey)) continue;
+            int lastSeparator = candidateKey.lastIndexOf('|');
+            int previousSeparator = lastSeparator <= 0
+                    ? -1 : candidateKey.lastIndexOf('|', lastSeparator - 1);
+            if (previousSeparator <= 0
+                    || !candidateKey.substring(0, previousSeparator).equals(dimension)) continue;
+            try {
+                int x = Integer.parseInt(candidateKey.substring(previousSeparator + 1, lastSeparator));
+                int z = Integer.parseInt(candidateKey.substring(lastSeparator + 1));
+                long dx = (long) x - village.centerX();
+                long dz = (long) z - village.centerZ();
+                if (VillageIdentityPolicy.isSameVillageAnchor(dx, dz)) matchingKeys.add(candidateKey);
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed stored village keys.
+            }
+        }
+        if (matchingKeys.isEmpty()) return;
+
+        CompoundTag merged = villageData.getCompound(currentKey).copy();
+        for (String matchingKey : matchingKeys) {
+            if (villageData.get(matchingKey) instanceof CompoundTag nearby) {
+                mergeVillageEntries(merged, nearby);
+                villageData.remove(matchingKey);
+            }
+        }
+        villageData.put(currentKey, merged);
+    }
+
+    private static void mergeVillageEntries(CompoundTag current, CompoundTag nearby) {
+        if (nearby.contains("state")) {
+            int currentState = current.getInt("state");
+            int nearbyState = nearby.getInt("state");
+            int selectedState = VillagerStandingPolicy.moreSevereState(currentState, nearbyState);
+            long until = selectedState == currentState && selectedState == nearbyState
+                    ? Math.max(current.getLong("until"), nearby.getLong("until"))
+                    : selectedState == currentState ? current.getLong("until") : nearby.getLong("until");
+            current.putInt("state", selectedState);
+            current.putLong("until", until);
+        }
+        if (nearby.contains("points")) {
+            current.putInt("points", Math.max(current.getInt("points"), nearby.getInt("points")));
+            current.putLong("until", Math.max(current.getLong("until"), nearby.getLong("until")));
+        }
+    }
+
     private static int villagerStanding(ServerPlayer player, long now, VillageKey village,
                                         boolean allowLegacyMigration) {
         if (player.hasEffect(MobEffects.HERO_OF_THE_VILLAGE)) {
@@ -700,6 +805,7 @@ public final class TheftConsequences {
         CompoundTag playerData = player.getPersistentData();
         CompoundTag standings = playerData.getCompound(VILLAGE_STANDINGS_TAG);
         String key = standingStorageKey(village);
+        if (allowLegacyMigration) migrateNearbyVillageEntry(standings, village);
         int legacyState = playerData.getInt(VILLAGER_STANDING_TAG);
         if (legacyState > VillagerStandingPolicy.NORMAL && allowLegacyMigration) {
             if (!standings.contains(key)) {
@@ -736,8 +842,9 @@ public final class TheftConsequences {
     }
 
     private static long villageStandingUntil(ServerPlayer player, VillageKey village) {
-        return player.getPersistentData().getCompound(VILLAGE_STANDINGS_TAG)
-                .getCompound(standingStorageKey(village)).getLong("until");
+        CompoundTag standings = player.getPersistentData().getCompound(VILLAGE_STANDINGS_TAG);
+        migrateNearbyVillageEntry(standings, village);
+        return standings.getCompound(standingStorageKey(village)).getLong("until");
     }
 
     private static void recordOffense(ServerLevel level, ServerPlayer player,
@@ -834,6 +941,7 @@ public final class TheftConsequences {
         CompoundTag playerData = player.getPersistentData();
         CompoundTag reputations = playerData.getCompound(VILLAGE_REPUTATIONS_TAG);
         String key = villageReputationStorageKey(village);
+        migrateNearbyVillageEntry(reputations, village);
         CompoundTag reputation = reputations.getCompound(key);
         int points = VillageReputationPolicy.clampPoints(reputation.getInt("points"));
         long until = reputation.getLong("until");
@@ -864,6 +972,7 @@ public final class TheftConsequences {
         CompoundTag playerData = player.getPersistentData();
         CompoundTag reputations = playerData.getCompound(VILLAGE_REPUTATIONS_TAG);
         String key = villageReputationStorageKey(village);
+        migrateNearbyVillageEntry(reputations, village);
         points = VillageReputationPolicy.clampPoints(points);
         if (points == 0) {
             reputations.remove(key);
@@ -990,11 +1099,15 @@ public final class TheftConsequences {
             ActiveVillageBar active = VILLAGE_REPUTATION_BARS.get(player.getUUID());
             VillageSite candidate = nearbyVillageForBar(level, player);
             VillageSite site = candidate;
-            if (active != null && active.village().dimension().equals(level.dimension())) {
+            if (active != null) {
                 BlockPos activeCenter = new BlockPos(active.village().centerX(),
                         player.blockPosition().getY(), active.village().centerZ());
                 double activeDistance = horizontalDistanceSquared(player, activeCenter);
-                if (activeDistance <= 2500.0) {
+                if (VillageReputationBarPolicy.shouldKeepActiveVillage(
+                        active.village().dimension().equals(level.dimension()),
+                        activeDistance <= 2500.0,
+                        candidate.identified(),
+                        candidate.key().equals(active.village()))) {
                     site = new VillageSite(active.village(), activeCenter, true);
                 }
             }
@@ -1571,7 +1684,8 @@ public final class TheftConsequences {
     }
 
     private static VillageKey villageKey(ServerLevel level, BlockPos center) {
-        return new VillageKey(level.dimension(), center.getX(), center.getZ());
+        BlockPos canonical = villageIdentityData(level).canonicalCenter(center);
+        return new VillageKey(level.dimension(), canonical.getX(), canonical.getZ());
     }
 
     private static VillageSite villageSite(ServerLevel level, BlockPos pos) {
@@ -1580,9 +1694,15 @@ public final class TheftConsequences {
         BlockPos center = structure.isValid()
                 ? structureCenter(structure.getBoundingBox())
                 : findVillageCenter(level, pos);
-        return new VillageSite(villageKey(level, center), center,
-                structure.isValid() || hasNearbyResidents(
-                        level, pos, VILLAGE_STORAGE_RESIDENT_RADIUS));
+        boolean identified = structure.isValid() || hasNearbyResidents(
+                level, pos, VILLAGE_STORAGE_RESIDENT_RADIUS);
+        if (identified) {
+            VillageKey key = villageKey(level, center);
+            center = new BlockPos(key.centerX(), center.getY(), key.centerZ());
+            return new VillageSite(key, center, true);
+        }
+        return new VillageSite(new VillageKey(level.dimension(), center.getX(), center.getZ()),
+                center, false);
     }
 
     private static double horizontalDistanceSquared(Player player, BlockPos center) {
