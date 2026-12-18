@@ -2120,7 +2120,7 @@ public final class TheftConsequences {
             Map.Entry<PlayerVillageKey, VillageEviction> entry = evictionIter.next();
             if (!entry.getKey().player().equals(playerId)) continue;
             VillageEviction eviction = entry.getValue();
-            ServerLevel level = player.getServer().getLevel(eviction.dimension);
+            ServerLevel level = player.level().getServer().getLevel(eviction.dimension);
             if (level != null) {
                 stopBlacksmithAttacksForVillage(level, eviction);
                 sendEnforcersHome(level, playerId, eviction, level.getGameTime());
@@ -2135,7 +2135,7 @@ public final class TheftConsequences {
             Map.Entry<UUID, BlacksmithAssault> entry = blacksmithIter.next();
             BlacksmithAssault assault = entry.getValue();
             if (!assault.player.equals(playerId)) continue;
-            ServerLevel level = player.getServer().getLevel(assault.dimension);
+            ServerLevel level = player.level().getServer().getLevel(assault.dimension);
             if (level != null && level.getEntity(entry.getKey()) instanceof Villager villager) {
                 stopBlacksmithAttack(villager, assault);
             }

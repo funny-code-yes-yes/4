@@ -11,6 +11,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.Pose;
@@ -404,8 +406,11 @@ public final class Behaviors {
         if (!shieldBlocking) return;
         boolean piercingArrow = source.getDirectEntity() instanceof AbstractArrow arrow
                 && arrow.getPierceLevel() > 0;
+        Vec3 sourcePosition = source.getSourcePosition();
+        boolean hitFromFront = sourcePosition != null
+                && zombie.getViewVector(1.0F).dot(sourcePosition.subtract(zombie.position())) > 0.0;
         boolean blockedByShield = !source.is(DamageTypeTags.BYPASSES_SHIELD) && !piercingArrow
-                && zombie.isDamageSourceBlocked(source);
+                && hitFromFront;
         if (!blockedByShield) return;
         SHIELD_BLOCKED_HITS.put(zombie.getUUID(), new ShieldBlock(level.dimension(), level.getGameTime()));
         level.playSound(null, zombie.getX(), zombie.getY(), zombie.getZ(),
@@ -816,7 +821,6 @@ public final class Behaviors {
                 Vec3 velocity = mob.getDeltaMovement();
                 Vec3 escape = away.normalize().scale(0.35);
                 mob.setDeltaMovement(escape.x, velocity.y, escape.z);
-                mob.hasImpulse = true;
                 addFleeRegeneration(mob);
             }
         }
@@ -1505,11 +1509,11 @@ public final class Behaviors {
                     continue;
                 }
                 if (targetedNow) {
-                    data.putUUID("rm_dig_target", player.getUUID());
+                    data.putString("rm_dig_target", player.getUUID().toString());
                     data.putLong("rm_dig_target_until", now + DIG_TARGET_MEMORY_TICKS);
                 }
-                boolean remembersPlayer = zombie.getTarget() == null && data.hasUUID("rm_dig_target")
-                        && data.getUUID("rm_dig_target").equals(player.getUUID())
+                boolean remembersPlayer = zombie.getTarget() == null
+                        && player.getUUID().equals(storedUuid(data, "rm_dig_target"))
                         && now <= data.getLongOr("rm_dig_target_until", 0L);
                 if (!targetedNow || FLEEING.containsKey(zombie.getUUID()) || !mobGriefing
                         || !cannotReachCached(zombie, player, now)) {
@@ -1618,7 +1622,7 @@ public final class Behaviors {
             if (alreadyCrawling) stopZombieCrawling(zombie);
             return;
         }
-        if (zombie.isInWaterOrBubble()) {
+        if (zombie.isInWater() || zombie.getInBlockState().is(Blocks.BUBBLE_COLUMN)) {
             CRAWLING_ZOMBIES.remove(id);
             return;
         }
@@ -1705,8 +1709,11 @@ public final class Behaviors {
         boolean gapAhead = false;
         LivingEntity target = mob.getTarget();
         if (target != null) {
-            Direction direction = Direction.getNearest(
-                    target.getX() - mob.getX(), 0, target.getZ() - mob.getZ());
+            double dx = target.getX() - mob.getX();
+            double dz = target.getZ() - mob.getZ();
+            Direction direction = Math.abs(dx) >= Math.abs(dz)
+                    ? (dx >= 0.0 ? Direction.EAST : Direction.WEST)
+                    : (dz >= 0.0 ? Direction.SOUTH : Direction.NORTH);
             for (int distance = 1; distance <= 2 && !gapAhead; distance++) {
                 gapAhead = isTwoBlockGap(mob.level(), feet.relative(direction, distance));
             }
@@ -1763,7 +1770,7 @@ public final class Behaviors {
                         mob.isWithinMeleeAttackRange(player), mob.hasLineOfSight(player),
                         hitboxDistanceSquared, now, nextAttackAt)) continue;
                 mob.swing(InteractionHand.MAIN_HAND);
-                mob.doHurtTarget(player);
+                mob.doHurtTarget(level, player);
                 mob.getPersistentData().putLong(EXTENDED_MELEE_COOLDOWN_TAG,
                         now + MobReachPolicy.EXTENDED_ATTACK_COOLDOWN_TICKS);
             }
@@ -1874,7 +1881,6 @@ public final class Behaviors {
                                 BlazeRetreatPolicy.dampEndedRetreatVelocity(residual.x),
                                 residual.y,
                                 BlazeRetreatPolicy.dampEndedRetreatVelocity(residual.z));
-                        blaze.hasImpulse = true;
                     }
                     continue;
                 }
@@ -1929,7 +1935,6 @@ public final class Behaviors {
                     vy = BlazeRetreatPolicy.descentVelocity(vy);
                 }
                 blaze.setDeltaMovement(vx, vy, vz);
-                blaze.hasImpulse = true;
                 blaze.getLookControl().setLookAt(target, 30.0F, 30.0F);
             }
         }
@@ -1943,8 +1948,7 @@ public final class Behaviors {
                     entity -> entity.isAlive() && entity.getTarget() == player)) {
                 CompoundTag data = skeleton.getPersistentData();
                 boolean retreating = data.getBooleanOr("rm_skeleton_retreating", false)
-                        && data.hasUUID("rm_skeleton_retreat_target")
-                        && data.getUUID("rm_skeleton_retreat_target").equals(player.getUUID());
+                        && player.getUUID().equals(storedUuid(data, "rm_skeleton_retreat_target"));
                 double distance = Math.sqrt(skeleton.distanceToSqr(player));
                 boolean rangedWeapon = skeleton.getMainHandItem().getItem() instanceof BowItem
                         || skeleton.getMainHandItem().getItem() instanceof CrossbowItem;
@@ -1958,7 +1962,6 @@ public final class Behaviors {
                                 BlazeRetreatPolicy.dampEndedRetreatVelocity(residual.x),
                                 residual.y,
                                 BlazeRetreatPolicy.dampEndedRetreatVelocity(residual.z));
-                        skeleton.hasImpulse = true;
                     }
                     continue;
                 }
@@ -1968,7 +1971,7 @@ public final class Behaviors {
                     continue;
                 }
                 data.putBoolean("rm_skeleton_retreating", true);
-                data.putUUID("rm_skeleton_retreat_target", player.getUUID());
+                data.putString("rm_skeleton_retreat_target", player.getUUID().toString());
 
                 double dx = skeleton.getX() - player.getX();
                 double dz = skeleton.getZ() - player.getZ();
@@ -2008,7 +2011,6 @@ public final class Behaviors {
                     vz = vz / horizontalSpeed * speedLimit;
                 }
                 skeleton.setDeltaMovement(vx, velocity.y, vz);
-                skeleton.hasImpulse = true;
             }
         }
     }
@@ -2065,9 +2067,9 @@ public final class Behaviors {
                             level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
                                     .getOrThrow(Enchantments.EFFICIENCY));
                     if (efficiency > 0 && toolSpeed > 1.0f) toolSpeed += efficiency * efficiency + 1;
-                    MobEffectInstance haste = mob.getEffect(MobEffects.DIG_SPEED);
+                    MobEffectInstance haste = mob.getEffect(MobEffects.HASTE);
                     MobEffectInstance conduitPower = mob.getEffect(MobEffects.CONDUIT_POWER);
-                    MobEffectInstance fatigue = mob.getEffect(MobEffects.DIG_SLOWDOWN);
+                    MobEffectInstance fatigue = mob.getEffect(MobEffects.MINING_FATIGUE);
                     int aquaAffinity = mob.getItemBySlot(EquipmentSlot.HEAD).getEnchantmentLevel(
                             level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
                                     .getOrThrow(Enchantments.AQUA_AFFINITY));
@@ -2120,6 +2122,16 @@ public final class Behaviors {
         ToolDigProgress progress = TOOL_DIG_PROGRESS.remove(mob.getUUID());
         if (progress != null && progress.dimension == level.dimension()) {
             level.destroyBlockProgress(mob.getId(), BlockPos.of(progress.position), -1);
+        }
+    }
+
+    private static UUID storedUuid(CompoundTag data, String key) {
+        String value = data.getStringOr(key, "");
+        if (value.isEmpty()) return null;
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException ignored) {
+            return null;
         }
     }
 
@@ -2258,7 +2270,7 @@ public final class Behaviors {
                 if (level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
                         && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()
                         && level.getFluidState(pos).isEmpty()
-                        && level.getBlockState(below).isSolidRender(level, below)) {
+                        && level.getBlockState(below).isSolidRender()) {
                     return pos;
                 }
             }
@@ -2275,13 +2287,14 @@ public final class Behaviors {
         double callerY = fleeing.getY() + fleeing.getBbHeight() * 0.8;
         for (int i = 0; i < count; i++) {
             Mob ally = fleeing instanceof Zombie
-                    ? EntityType.ZOMBIE.create(level)
-                    : EntityType.SKELETON.create(level);
+                    ? EntityType.ZOMBIE.create(level, EntitySpawnReason.TRIGGERED)
+                    : EntityType.SKELETON.create(level, EntitySpawnReason.TRIGGERED);
             if (ally == null) continue;
             BlockPos at = findReinforcementSpot(level, fleeing);
             if (at == null) continue;
-            ally.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5,
-                    level.getRandom().nextFloat() * 360f, 0f);
+            ally.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+            ally.setYRot(level.getRandom().nextFloat() * 360f);
+            ally.setXRot(0.0F);
             ally.setTarget(player);
             if (ally instanceof Zombie reinforced && level.getRandom().nextFloat() < 0.6f) {
                 reinforced.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
@@ -2330,7 +2343,8 @@ public final class Behaviors {
     }
 
     private static boolean isWearingGoldArmor(Player player) {
-        for (ItemStack stack : player.getArmorSlots()) {
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
+            ItemStack stack = player.getItemBySlot(slot);
             if (stack.is(Items.GOLDEN_HELMET) || stack.is(Items.GOLDEN_CHESTPLATE)
                     || stack.is(Items.GOLDEN_LEGGINGS) || stack.is(Items.GOLDEN_BOOTS)) return true;
         }
@@ -2390,7 +2404,7 @@ public final class Behaviors {
                 hurt.sort(Comparator.comparingDouble(LivingEntity::getHealth));
                 target = hurt.get(0);
                 // Instant Health would hurt undead, so they get Regeneration instead.
-                boolean undead = target.getType().is(EntityTypeTags.UNDEAD);
+                boolean undead = target.getMobType() == MobType.UNDEAD;
                 contents = new PotionContents(undead ? Potions.REGENERATION : Potions.HEALING);
             } else {
                 List<Monster> fighting = level.getEntitiesOfClass(Monster.class, witch.getBoundingBox().inflate(10),
@@ -2399,12 +2413,12 @@ public final class Behaviors {
                 if (fighting.isEmpty()) continue;
                 target = fighting.get(level.getRandom().nextInt(fighting.size()));
                 var effect = switch (level.getRandom().nextInt(3)) {
-                    case 0 -> MobEffects.MOVEMENT_SPEED;
-                    case 1 -> MobEffects.DAMAGE_BOOST;
+                    case 0 -> MobEffects.SPEED;
+                    case 1 -> MobEffects.STRENGTH;
                     default -> MobEffects.FIRE_RESISTANCE;
                 };
                 contents = new PotionContents(Optional.empty(), Optional.empty(),
-                        List.of(new MobEffectInstance(effect, 20 * 20)));
+                        List.of(new MobEffectInstance(effect, 20 * 20)), Optional.empty());
             }
             startCooldown(WITCH_CD, witch.getUUID(), level.dimension(), now);
 

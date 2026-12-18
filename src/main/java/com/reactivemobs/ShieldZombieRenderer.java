@@ -2,6 +2,7 @@ package com.reactivemobs;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.minecraft.client.renderer.entity.ArmorModelSet;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.renderer.entity.AbstractZombieRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -16,14 +17,23 @@ public class ShieldZombieRenderer extends AbstractZombieRenderer<Zombie, ZombieR
     private final float modelScale;
 
     public ShieldZombieRenderer(EntityRendererProvider.Context context, ModelLayerLocation layer,
-                                ModelLayerLocation innerArmor, ModelLayerLocation outerArmor,
+                                ModelLayerLocation babyLayer, ArmorModelSet armorSet,
+                                ArmorModelSet babyArmorSet,
                                 Identifier texture, float modelScale) {
         super(context,
                 new ShieldZombieModel<>(context.bakeLayer(layer)),
-                new ShieldZombieModel<>(context.bakeLayer(innerArmor)),
-                new ShieldZombieModel<>(context.bakeLayer(outerArmor)));
+                new ShieldZombieModel<>(context.bakeLayer(babyLayer)),
+                ArmorModelSet.bake(armorSet, context.getModelSet(),
+                        part -> new ShieldZombieModel<ZombieRenderState>(part)),
+                ArmorModelSet.bake(babyArmorSet, context.getModelSet(),
+                        part -> new ShieldZombieModel<ZombieRenderState>(part)));
         this.texture = texture;
         this.modelScale = modelScale;
+    }
+
+    @Override
+    public ZombieRenderState createRenderState() {
+        return new ZombieRenderState();
     }
 
     @Override

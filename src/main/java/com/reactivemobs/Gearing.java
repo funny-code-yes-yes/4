@@ -4,8 +4,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.equipment.trim.ArmorTrim;
 import net.minecraft.world.item.equipment.trim.TrimMaterial;
 import net.minecraft.world.item.equipment.trim.TrimPattern;
@@ -23,11 +25,14 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
+import net.minecraft.world.entity.monster.zombie.Drowned;
+import net.minecraft.world.entity.monster.zombie.Husk;
 import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
+import net.minecraft.world.entity.monster.skeleton.Stray;
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.monster.zombie.Zombie;
@@ -66,8 +71,8 @@ public final class Gearing {
     private static final String WITHER_HORSEMAN_ROLLED_TAG = "rm_wither_horseman_rolled";
     private static final String WITHER_HORSEMAN_TAG = "rm_wither_horseman";
     private static final List<Holder<MobEffect>> RARE_EFFECTS = List.of(
-            MobEffects.FIRE_RESISTANCE, MobEffects.MOVEMENT_SPEED,
-            MobEffects.JUMP, MobEffects.REGENERATION);
+            MobEffects.FIRE_RESISTANCE, MobEffects.SPEED,
+            MobEffects.JUMP_BOOST, MobEffects.REGENERATION);
     private static final Identifier HP_ID = Identifier.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_hp");
     private static final Identifier DMG_ID = Identifier.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_damage");
     private static final Identifier SPD_ID = Identifier.fromNamespaceAndPath(ReactiveMobs.MODID, "reactive_mobs_speed");
@@ -146,8 +151,9 @@ public final class Gearing {
                 mob.getSpawnType() != null && EntitySpawnReason.isSpawner(mob.getSpawnType()));
         boolean netherScaling = level.dimension() == Level.NETHER && isNetherHostile(mob);
         if (!getsStats(mob) && !netherScaling) return;
-        boolean alreadyScaled = mob.getTags().contains(TAG);
-        boolean needsNetherScaling = netherScaling && !mob.getTags().contains(NETHER_TAG);
+        CompoundTag data = mob.getPersistentData();
+        boolean alreadyScaled = data.getBooleanOr(TAG, false);
+        boolean needsNetherScaling = netherScaling && !data.getBooleanOr(NETHER_TAG, false);
         if (alreadyScaled && !needsNetherScaling) return;
         if (level.getDifficulty() == Difficulty.PEACEFUL) return;
         Player p = level.getNearestPlayer(mob, 96);
@@ -160,7 +166,7 @@ public final class Gearing {
         float diff = switch (level.getDifficulty()) { case EASY -> 0.5f; case HARD -> 1.25f; default -> 1.0f; };
 
         if (alreadyScaled) {
-            mob.addTag(NETHER_TAG);
+            data.putBoolean(NETHER_TAG, true);
             applyNetherTransitionStats(mob, score, diff, applyEquipmentScaling);
             if (applyEquipmentScaling && getsNetherGear(mob)) {
                 if (mob instanceof Zombie zombie && zombie.isBaby()) {
@@ -172,8 +178,8 @@ public final class Gearing {
             return;
         }
 
-        mob.addTag(TAG);
-        if (netherScaling) mob.addTag(NETHER_TAG);
+        data.putBoolean(TAG, true);
+        if (netherScaling) data.putBoolean(NETHER_TAG, true);
         applyStats(mob, score, diff, netherScaling, applyEquipmentScaling);
         if (applyEquipmentScaling && (getsGear(mob) || netherScaling && getsNetherGear(mob))) {
             if (mob instanceof Zombie zombie && zombie.isBaby()) {
@@ -188,7 +194,7 @@ public final class Gearing {
     @SubscribeEvent
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         Player player = event.getEntity();
-        if (player.level().isClientSide) return;
+        if (player.level().isClientSide()) return;
         for (Holder<MobEffect> effect : RARE_EFFECTS) {
             MobEffectInstance activeEffect = player.getEffect(effect);
             if (activeEffect != null
@@ -201,15 +207,17 @@ public final class Gearing {
     private static void maybeApplyRareEffect(Mob mob, float score, RandomSource random) {
         if (!MobGearPolicy.isRareEffectEligible(mob instanceof Enemy, mob instanceof Creeper,
                 mob instanceof AbstractSkeleton, mob instanceof Zombie,
-                mob instanceof ZombifiedPiglin)
-                || !mob.getTags().add(RARE_EFFECT_TAG)) return;
+                mob instanceof ZombifiedPiglin)) return;
+        CompoundTag data = mob.getPersistentData();
+        if (data.getBooleanOr(RARE_EFFECT_TAG, false)) return;
+        data.putBoolean(RARE_EFFECT_TAG, true);
         if (random.nextFloat() >= MobGearPolicy.rareEffectChance(score)) return;
 
         int choice = random.nextInt(7);
         var effect = switch (choice) {
             case 0 -> MobEffects.FIRE_RESISTANCE;
-            case 1, 2 -> MobEffects.MOVEMENT_SPEED;
-            case 3, 4 -> MobEffects.JUMP;
+            case 1, 2 -> MobEffects.SPEED;
+            case 3, 4 -> MobEffects.JUMP_BOOST;
             default -> MobEffects.REGENERATION;
         };
         int amplifier = switch (choice) {
@@ -221,7 +229,10 @@ public final class Gearing {
 
     private static void maybeGiveWitherSkeletonBow(Mob mob) {
         // This runs on every join, including chunk reloads, so roll only once per mob.
-        if (!(mob instanceof WitherSkeleton) || !mob.getTags().add(WITHER_BOW_TAG)) return;
+        if (!(mob instanceof WitherSkeleton)) return;
+        CompoundTag data = mob.getPersistentData();
+        if (data.getBooleanOr(WITHER_BOW_TAG, false)) return;
+        data.putBoolean(WITHER_BOW_TAG, true);
         if (!mob.getMainHandItem().is(Items.STONE_SWORD) || mob.getMainHandItem().isEnchanted()
                 || !MobGearPolicy.shouldSpawnWitherSkeletonBow(mob.level().getRandom().nextFloat())) {
             return;
@@ -251,7 +262,9 @@ public final class Gearing {
         SkeletonHorse horse = net.minecraft.world.entity.EntityType.SKELETON_HORSE
                 .create(level, EntitySpawnReason.NATURAL);
         if (horse == null) return;
-        horse.moveTo(rider.getX(), rider.getY(), rider.getZ(), rider.getYRot(), 0.0F);
+        horse.setPos(rider.getX(), rider.getY(), rider.getZ());
+        horse.setYRot(rider.getYRot());
+        horse.setXRot(0.0F);
         horse.finalizeSpawn(level, level.getCurrentDifficultyAt(horse.blockPosition()),
                 EntitySpawnReason.NATURAL, null);
         if (!level.addFreshEntity(horse)) return;
@@ -558,9 +571,8 @@ public final class Gearing {
 
     private static void mobSetToolDropChance(Mob mob, float chance) {
         ItemStack held = mob.getMainHandItem();
-        if (held.is(Items.BOW) || held.getItem() instanceof net.minecraft.world.item.DiggerItem
-                || held.getItem() instanceof net.minecraft.world.item.SwordItem
-                || held.is(net.minecraft.tags.ItemTags.AXES)) {
+        if (held.is(Items.BOW) || held.is(ItemTags.PICKAXES) || held.is(ItemTags.AXES)
+                || held.is(ItemTags.SHOVELS) || held.is(ItemTags.SWORDS)) {
             mob.setDropChance(EquipmentSlot.MAINHAND, chance);
         }
     }

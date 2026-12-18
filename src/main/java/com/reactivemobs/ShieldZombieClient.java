@@ -17,10 +17,12 @@ public final class ShieldZombieClient {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(EntityType.ZOMBIE, context -> new ShieldZombieRenderer(context,
-                ModelLayers.ZOMBIE, ModelLayers.ZOMBIE_INNER_ARMOR, ModelLayers.ZOMBIE_OUTER_ARMOR,
+                ModelLayers.ZOMBIE, ModelLayers.ZOMBIE_BABY,
+                ModelLayers.ZOMBIE_ARMOR, ModelLayers.ZOMBIE_BABY_ARMOR,
                 Identifier.withDefaultNamespace("textures/entity/zombie/zombie.png"), 1.0F));
         event.registerEntityRenderer(EntityType.HUSK, context -> new ShieldZombieRenderer(context,
-                ModelLayers.HUSK, ModelLayers.HUSK_INNER_ARMOR, ModelLayers.HUSK_OUTER_ARMOR,
+                ModelLayers.HUSK, ModelLayers.HUSK_BABY,
+                ModelLayers.HUSK_ARMOR, ModelLayers.HUSK_BABY_ARMOR,
                 Identifier.withDefaultNamespace("textures/entity/zombie/husk.png"), 1.0625F));
         event.registerEntityRenderer(EntityType.ENDERMAN, CrouchingEndermanRenderer::new);
         event.registerEntityRenderer(EntityType.WITHER_SKELETON, CrouchingWitherSkeletonRenderer::new);

@@ -68,16 +68,17 @@ public final class Looters {
         if (!(mob instanceof AbstractSkeleton)) {
             int bestSlot = -1;
             float bestDmg = 0f;
-            for (int i = 0; i < player.getInventory().items.size(); i++) {
-                ItemStack candidate = player.getInventory().items.get(i);
+            var inventory = player.getInventory();
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                ItemStack candidate = inventory.getItem(i);
                 Item it = candidate.getItem();
                 float d = candidate.is(net.minecraft.tags.ItemTags.SWORDS)
                         || candidate.is(net.minecraft.tags.ItemTags.AXES) ? attackDamage(candidate) : 0f;
                 if (d > bestDmg) { bestDmg = d; bestSlot = i; }
             }
             if (bestSlot >= 0) {
-                ItemStack weapon = player.getInventory().items.get(bestSlot);
-                player.getInventory().setItem(bestSlot, ItemStack.EMPTY);
+                ItemStack weapon = inventory.getItem(bestSlot);
+                inventory.setItem(bestSlot, ItemStack.EMPTY);
                 mob.setItemSlot(EquipmentSlot.MAINHAND, weapon);
                 mob.setDropChance(EquipmentSlot.MAINHAND, 2.0f);
                 took = true;
