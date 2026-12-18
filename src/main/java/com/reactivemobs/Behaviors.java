@@ -410,7 +410,7 @@ public final class Behaviors {
         SHIELD_BLOCKED_HITS.put(zombie.getUUID(), new ShieldBlock(level.dimension(), level.getGameTime()));
         level.playSound(null, zombie.getX(), zombie.getY(), zombie.getZ(),
                 SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 1.0f,
-                0.8f + level.random.nextFloat() * 0.4f);
+                0.8f + level.getRandom().nextFloat() * 0.4f);
 
         if (source.getEntity() instanceof LivingEntity attacker) {
             boolean axeMeleeAttack = source.getDirectEntity() == attacker
@@ -634,7 +634,7 @@ public final class Behaviors {
     }
 
     private static boolean isPiglinProvoked(Mob mob) {
-        return mob.getPersistentData().getLong(PIGLIN_PROVOKED_TAG) > mob.level().getGameTime();
+        return mob.getPersistentData().getLongOr(PIGLIN_PROVOKED_TAG, 0L) > mob.level().getGameTime();
     }
 
     private static void panicHerd(ServerLevel level, Animal victim, ServerPlayer player, long now) {
@@ -982,7 +982,7 @@ public final class Behaviors {
                 if (zombie.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.SHIELD)) {
                     level.playSound(null, zombie.getX(), zombie.getY(), zombie.getZ(),
                             SoundEvents.SHIELD_BREAK, SoundSource.HOSTILE, 0.8f,
-                            0.8f + level.random.nextFloat() * 0.4f);
+                            0.8f + level.getRandom().nextFloat() * 0.4f);
                 }
             }
             it.remove();
@@ -1228,7 +1228,7 @@ public final class Behaviors {
             if (AnimalRetaliationPolicy.canStrike(now, a.readyAt, cow.hasLineOfSight(p),
                     cow.distanceToSqr(p), ANIMAL_ATTACK_RANGE_SQR)) {
                 cow.swing(InteractionHand.MAIN_HAND);
-                if (p.hurt(level.damageSources().mobAttack(cow), COW_HIT_DAMAGE)) {
+                if (p.hurtServer(level, level.damageSources().mobAttack(cow), COW_HIT_DAMAGE)) {
                     p.knockback(0.22, cow.getX() - p.getX(), cow.getZ() - p.getZ());
                     p.hurtMarked = true;
                 }
@@ -1270,7 +1270,7 @@ public final class Behaviors {
             if (AnimalRetaliationPolicy.canStrike(now, a.readyAt, horse.hasLineOfSight(p),
                     horse.distanceToSqr(p), ANIMAL_ATTACK_RANGE_SQR)) {
                 horse.swing(InteractionHand.MAIN_HAND);
-                if (p.hurt(level.damageSources().mobAttack(horse), COW_HIT_DAMAGE)) {
+                if (p.hurtServer(level, level.damageSources().mobAttack(horse), COW_HIT_DAMAGE)) {
                     p.knockback(0.22, horse.getX() - p.getX(), horse.getZ() - p.getZ());
                     p.hurtMarked = true;
                 }
@@ -1291,14 +1291,14 @@ public final class Behaviors {
                         && spider.hasLineOfSight(player)
                     && !isCooldownActive(SPIDER_WEB_CD, spider.getUUID(), level.dimension(), now, SPIDER_WEB_COOLDOWN)
                         && !isCooldownActive(PLAYER_WEB_CD, player.getUUID(), level.dimension(), now, PLAYER_WEB_COOLDOWN)
-                        && level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
+                        && level.getGameRules().get(GameRules.MOB_GRIEFING)) {
                     startCooldown(SPIDER_WEB_CD, spider.getUUID(), level.dimension(), now);
                     startCooldown(PLAYER_WEB_CD, player.getUUID(), level.dimension(), now);
                     placeCobweb(level, player);
                 }
             }
 
-            if (level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
+            if (level.getGameRules().get(GameRules.MOB_GRIEFING)) {
                 for (Creeper creeper : level.getEntitiesOfClass(Creeper.class,
                         player.getBoundingBox().inflate(20), c -> c.isAlive())) {
                     if (creeper.distanceToSqr(player) > 20.0 * 20.0) continue;
@@ -1466,7 +1466,7 @@ public final class Behaviors {
     }
 
     private static void runZombieActions(ServerLevel level, long now) {
-        boolean mobGriefing = level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
+        boolean mobGriefing = level.getGameRules().get(GameRules.MOB_GRIEFING);
         for (ServerPlayer player : level.players()) {
             if (player.isCreative() || player.isSpectator()) continue;
             for (Zombie zombie : level.getEntitiesOfClass(Zombie.class,
@@ -1510,7 +1510,7 @@ public final class Behaviors {
                 }
                 boolean remembersPlayer = zombie.getTarget() == null && data.hasUUID("rm_dig_target")
                         && data.getUUID("rm_dig_target").equals(player.getUUID())
-                        && now <= data.getLong("rm_dig_target_until");
+                        && now <= data.getLongOr("rm_dig_target_until", 0L);
                 if (!targetedNow || FLEEING.containsKey(zombie.getUUID()) || !mobGriefing
                         || !cannotReachCached(zombie, player, now)) {
                     clearToolDigProgress(level, zombie);
@@ -1757,7 +1757,7 @@ public final class Behaviors {
                             && !(entity instanceof IronGolem)
                             && !FLEEING.containsKey(entity.getUUID()))) {
                 if (!hasRunningMeleeGoal(mob)) continue;
-                long nextAttackAt = mob.getPersistentData().getLong(EXTENDED_MELEE_COOLDOWN_TAG);
+                long nextAttackAt = mob.getPersistentData().getLongOr(EXTENDED_MELEE_COOLDOWN_TAG, 0L);
                 double hitboxDistanceSquared = player.getBoundingBox().distanceToSqr(mob.getEyePosition());
                 if (!MobReachPolicy.shouldUseExtendedReach(true,
                         mob.isWithinMeleeAttackRange(player), mob.hasLineOfSight(player),
@@ -1805,7 +1805,7 @@ public final class Behaviors {
     private static void runZombieShield(Zombie zombie, Player player, boolean targetPresent) {
         if (!zombie.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.SHIELD)) return;
         boolean raised = isRaisingShield(zombie);
-        boolean disabled = zombie.getPersistentData().getLong("rm_shield_disabled_until")
+        boolean disabled = zombie.getPersistentData().getLongOr("rm_shield_disabled_until", 0L)
                 > zombie.level().getGameTime();
         double distance = zombie.distanceToSqr(player);
         // Require sight to raise; once raised, keep blocking through brief sight/target loss.
@@ -1865,7 +1865,7 @@ public final class Behaviors {
 
                 CompoundTag data = blaze.getPersistentData();
                 double distance = Math.sqrt(blaze.distanceToSqr(target));
-                boolean retreating = data.getBoolean("rm_blaze_retreating");
+                boolean retreating = data.getBooleanOr("rm_blaze_retreating", false);
                 if (BlazeRetreatPolicy.shouldEndRetreat(distance)) {
                     if (retreating) {
                         data.remove("rm_blaze_retreating");
@@ -1942,7 +1942,7 @@ public final class Behaviors {
                     player.getBoundingBox().inflate(12.0),
                     entity -> entity.isAlive() && entity.getTarget() == player)) {
                 CompoundTag data = skeleton.getPersistentData();
-                boolean retreating = data.getBoolean("rm_skeleton_retreating")
+                boolean retreating = data.getBooleanOr("rm_skeleton_retreating", false)
                         && data.hasUUID("rm_skeleton_retreat_target")
                         && data.getUUID("rm_skeleton_retreat_target").equals(player.getUUID());
                 double distance = Math.sqrt(skeleton.distanceToSqr(player));
@@ -1950,7 +1950,7 @@ public final class Behaviors {
                         || skeleton.getMainHandItem().getItem() instanceof CrossbowItem;
                 if (!rangedWeapon || FLEEING.containsKey(skeleton.getUUID())
                         || SkeletonRetreatPolicy.shouldEndRetreat(distance)) {
-                    if (data.getBoolean("rm_skeleton_retreating")) {
+                    if (data.getBooleanOr("rm_skeleton_retreating", false)) {
                         data.remove("rm_skeleton_retreating");
                         data.remove("rm_skeleton_retreat_target");
                         Vec3 residual = skeleton.getDeltaMovement();
@@ -2234,8 +2234,8 @@ public final class Behaviors {
     /** Afraid zombies and skeletons randomly call for help while they are running away. */
     private static void maybeCallReinforcements(ServerLevel level, Monster monster, Flee f, long now) {
         if (!(f.recoverUntilThreshold || f.avoidHighArmor) || now < f.nextSummonRoll) return;
-        f.nextSummonRoll = now + 40 + level.random.nextInt(60);
-        if (!MoralePolicy.reinforcementRollSucceeds(level.random.nextFloat())) return;
+        f.nextSummonRoll = now + 40 + level.getRandom().nextInt(60);
+        if (!MoralePolicy.reinforcementRollSucceeds(level.getRandom().nextFloat())) return;
         Player threat = f.threatPlayer == null ? null : level.getPlayerByUUID(f.threatPlayer);
         if (threat == null || !threat.isAlive()
                 || !PlayerTargetPolicy.canBeTargeted(threat.isCreative(), threat.isSpectator())) return;
@@ -2248,8 +2248,8 @@ public final class Behaviors {
     private static BlockPos findReinforcementSpot(ServerLevel level, Monster fleeing) {
         BlockPos origin = fleeing.blockPosition();
         for (int attempt = 0; attempt < 12; attempt++) {
-            double angle = level.random.nextDouble() * Math.PI * 2.0;
-            int distance = 5 + level.random.nextInt(4);
+            double angle = level.getRandom().nextDouble() * Math.PI * 2.0;
+            int distance = 5 + level.getRandom().nextInt(4);
             int x = origin.getX() + (int) Math.round(Math.cos(angle) * distance);
             int z = origin.getZ() + (int) Math.round(Math.sin(angle) * distance);
             for (int dy = 3; dy >= -3; dy--) {
@@ -2270,7 +2270,7 @@ public final class Behaviors {
         if (!(fleeing.level() instanceof ServerLevel level)
                 || !MoralePolicy.canSummonReinforcements(fleeing instanceof Zombie,
                         fleeing instanceof AbstractSkeleton, fleeing instanceof ZombifiedPiglin)) return false;
-        int count = 1 + level.random.nextInt(3);
+        int count = 1 + level.getRandom().nextInt(3);
         int spawned = 0;
         double callerY = fleeing.getY() + fleeing.getBbHeight() * 0.8;
         for (int i = 0; i < count; i++) {
@@ -2281,11 +2281,11 @@ public final class Behaviors {
             BlockPos at = findReinforcementSpot(level, fleeing);
             if (at == null) continue;
             ally.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5,
-                    level.random.nextFloat() * 360f, 0f);
+                    level.getRandom().nextFloat() * 360f, 0f);
             ally.setTarget(player);
-            if (ally instanceof Zombie reinforced && level.random.nextFloat() < 0.6f) {
+            if (ally instanceof Zombie reinforced && level.getRandom().nextFloat() < 0.6f) {
                 reinforced.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
-                        new ItemStack(level.random.nextBoolean() ? Items.STONE_SHOVEL : Items.IRON_SHOVEL));
+                        new ItemStack(level.getRandom().nextBoolean() ? Items.STONE_SHOVEL : Items.IRON_SHOVEL));
             }
             if (!level.noCollision(ally) || !level.addFreshEntity(ally)) continue;
             spawned++;
@@ -2397,8 +2397,8 @@ public final class Behaviors {
                         h -> !(h instanceof Witch) && h.isAlive() && h.getActiveEffects().isEmpty()
                                 && h.getTarget() instanceof Player && witch.hasLineOfSight(h));
                 if (fighting.isEmpty()) continue;
-                target = fighting.get(level.random.nextInt(fighting.size()));
-                var effect = switch (level.random.nextInt(3)) {
+                target = fighting.get(level.getRandom().nextInt(fighting.size()));
+                var effect = switch (level.getRandom().nextInt(3)) {
                     case 0 -> MobEffects.MOVEMENT_SPEED;
                     case 1 -> MobEffects.DAMAGE_BOOST;
                     default -> MobEffects.FIRE_RESISTANCE;

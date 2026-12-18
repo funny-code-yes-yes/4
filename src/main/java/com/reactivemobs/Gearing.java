@@ -152,7 +152,7 @@ public final class Gearing {
         if (level.getDifficulty() == Difficulty.PEACEFUL) return;
         Player p = level.getNearestPlayer(mob, 96);
         if (p == null || p.isSpectator()) {
-            if (!alreadyScaled) maybeApplyRareEffect(mob, 0, level.random);
+            if (!alreadyScaled) maybeApplyRareEffect(mob, 0, level.getRandom());
             return;
         }
 
@@ -164,9 +164,9 @@ public final class Gearing {
             applyNetherTransitionStats(mob, score, diff, applyEquipmentScaling);
             if (applyEquipmentScaling && getsNetherGear(mob)) {
                 if (mob instanceof Zombie zombie && zombie.isBaby()) {
-                    applyArmorGear(mob, score, diff, level.random);
+                    applyArmorGear(mob, score, diff, level.getRandom());
                 } else if (!mob.isBaby()) {
-                    applyMobGear(mob, score, diff, level.random, true);
+                    applyMobGear(mob, score, diff, level.getRandom(), true);
                 }
             }
             return;
@@ -177,12 +177,12 @@ public final class Gearing {
         applyStats(mob, score, diff, netherScaling, applyEquipmentScaling);
         if (applyEquipmentScaling && (getsGear(mob) || netherScaling && getsNetherGear(mob))) {
             if (mob instanceof Zombie zombie && zombie.isBaby()) {
-                applyArmorGear(mob, score, diff, level.random);
+                applyArmorGear(mob, score, diff, level.getRandom());
             } else if (!mob.isBaby()) {
-                applyMobGear(mob, score, diff, level.random, netherScaling);
+                applyMobGear(mob, score, diff, level.getRandom(), netherScaling);
             }
         }
-        maybeApplyRareEffect(mob, score, level.random);
+        maybeApplyRareEffect(mob, score, level.getRandom());
     }
 
     @SubscribeEvent
@@ -223,7 +223,7 @@ public final class Gearing {
         // This runs on every join, including chunk reloads, so roll only once per mob.
         if (!(mob instanceof WitherSkeleton) || !mob.getTags().add(WITHER_BOW_TAG)) return;
         if (!mob.getMainHandItem().is(Items.STONE_SWORD) || mob.getMainHandItem().isEnchanted()
-                || !MobGearPolicy.shouldSpawnWitherSkeletonBow(mob.level().random.nextFloat())) {
+                || !MobGearPolicy.shouldSpawnWitherSkeletonBow(mob.level().getRandom().nextFloat())) {
             return;
         }
         mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
@@ -243,10 +243,10 @@ public final class Gearing {
                 || level.dimension() != Level.NETHER
                 || rider.getSpawnType() != EntitySpawnReason.NATURAL) return;
         var data = rider.getPersistentData();
-        if (data.getBoolean(WITHER_HORSEMAN_ROLLED_TAG)) return;
+        if (data.getBooleanOr(WITHER_HORSEMAN_ROLLED_TAG, false)) return;
         data.putBoolean(WITHER_HORSEMAN_ROLLED_TAG, true);
         if (!WitherHorsemanPolicy.shouldSpawn(true, true, true, false,
-                level.random.nextFloat())) return;
+                level.getRandom().nextFloat())) return;
 
         SkeletonHorse horse = net.minecraft.world.entity.EntityType.SKELETON_HORSE
                 .create(level, EntitySpawnReason.NATURAL);
@@ -263,7 +263,7 @@ public final class Gearing {
         rider.setPersistenceRequired();
         horse.setPersistenceRequired();
         rider.getPersistentData().putBoolean(WITHER_HORSEMAN_TAG, true);
-        Item weapon = WitherHorsemanPolicy.shouldUseBow(level.random.nextFloat())
+        Item weapon = WitherHorsemanPolicy.shouldUseBow(level.getRandom().nextFloat())
                 ? Items.BOW : Items.IRON_SPEAR;
         rider.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapon));
         rider.setDropChance(EquipmentSlot.MAINHAND, 0.085F);

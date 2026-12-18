@@ -42,7 +42,7 @@ public class ShieldZombieModel<S extends ZombieRenderState> extends ZombieModel<
         float phase = ageInTicks % 26.0F;
         float pi = (float) Math.PI;
         head.xRot = -pi / 4.0F;
-        hat.copyFrom(head);
+        hat.loadPose(head.storePose());
         body.yRot = 0.0F;
 
         if (phase < 14.0F) {

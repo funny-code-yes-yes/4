@@ -51,7 +51,7 @@ public final class Looters {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (!(player.level() instanceof ServerLevel level) || level.dimension() == Level.END) return;
         if (!(event.getSource().getEntity() instanceof Mob mob) || !canLoot(mob)) return;
-        if (level.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) return;
+        if (level.getGameRules().get(GameRules.KEEP_INVENTORY)) return;
 
         boolean took = false;
         for (EquipmentSlot slot : ARMOR) {

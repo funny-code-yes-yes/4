@@ -3,6 +3,7 @@ package com.reactivemobs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
+import com.mojang.serialization.Codec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
@@ -50,6 +51,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.StructureTags;
@@ -61,6 +65,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
@@ -202,7 +207,12 @@ public final class TheftConsequences {
     private static final class PlacementData extends SavedData {
         private final HashSet<Long> positions = new HashSet<>();
 
-        static PlacementData load(CompoundTag tag, HolderLookup.Provider registries) {
+        private static final Codec<PlacementData> CODEC =
+                CompoundTag.CODEC.xmap(PlacementData::load, PlacementData::save);
+        private static final SavedDataType<PlacementData> TYPE = new SavedDataType<>(
+                Identifier.withDefaultNamespace(DATA_NAME), PlacementData::new, CODEC, DataFixTypes.LEVEL);
+
+        static PlacementData load(CompoundTag tag) {
             PlacementData data = new PlacementData();
             Tag raw = tag.get("positions");
             if (raw instanceof LongArrayTag longs) {
@@ -211,32 +221,37 @@ public final class TheftConsequences {
             return data;
         }
 
-        @Override
-        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
             tag.put("positions", new LongArrayTag(positions.stream().mapToLong(Long::longValue).toArray()));
             return tag;
         }
     }
 
     private static PlacementData data(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(PlacementData::new, PlacementData::load), DATA_NAME);
+        return level.getDataStorage().computeIfAbsent(PlacementData.TYPE);
     }
 
     private static final class VillageNameData extends SavedData {
         private final Map<String, String> names = new HashMap<>();
 
-        static VillageNameData load(CompoundTag tag, HolderLookup.Provider registries) {
+        private static final Codec<VillageNameData> CODEC =
+                CompoundTag.CODEC.xmap(VillageNameData::load, VillageNameData::save);
+        private static final SavedDataType<VillageNameData> TYPE = new SavedDataType<>(
+                Identifier.withDefaultNamespace(VILLAGE_NAMES_DATA_NAME), VillageNameData::new,
+                CODEC, DataFixTypes.LEVEL);
+
+        static VillageNameData load(CompoundTag tag) {
             VillageNameData data = new VillageNameData();
-            for (String key : tag.getAllKeys()) {
-                String name = tag.getString(key);
+            for (String key : tag.keySet()) {
+                String name = tag.getStringOr(key, "");
                 if (!name.isEmpty()) data.names.put(key, name);
             }
             return data;
         }
 
-        @Override
-        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
             for (Map.Entry<String, String> entry : names.entrySet()) {
                 tag.putString(entry.getKey(), entry.getValue());
             }
@@ -282,7 +297,7 @@ public final class TheftConsequences {
             }
 
             Set<String> usedNames = new HashSet<>(names.values());
-            int hash = java.util.Objects.hash(village.dimension().location().toString(),
+            int hash = java.util.Objects.hash(village.dimension().identifier().toString(),
                     village.centerX(), village.centerZ());
             int start = Math.floorMod(hash, VILLAGE_PRESET_NAMES.length);
             String name = VILLAGE_PRESET_NAMES[start];
@@ -303,25 +318,29 @@ public final class TheftConsequences {
     }
 
     private static VillageNameData villageNameData(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(VillageNameData::new, VillageNameData::load),
-                VILLAGE_NAMES_DATA_NAME);
+        return level.getDataStorage().computeIfAbsent(VillageNameData.TYPE);
     }
 
     private static final class VillageIdentityData extends SavedData {
         private final Map<String, String> canonicalAnchors = new HashMap<>();
 
-        static VillageIdentityData load(CompoundTag tag, HolderLookup.Provider registries) {
+        private static final Codec<VillageIdentityData> CODEC =
+                CompoundTag.CODEC.xmap(VillageIdentityData::load, VillageIdentityData::save);
+        private static final SavedDataType<VillageIdentityData> TYPE = new SavedDataType<>(
+                Identifier.withDefaultNamespace(VILLAGE_IDENTITIES_DATA_NAME),
+                VillageIdentityData::new, CODEC, DataFixTypes.LEVEL);
+
+        static VillageIdentityData load(CompoundTag tag) {
             VillageIdentityData data = new VillageIdentityData();
-            for (String key : tag.getAllKeys()) {
-                String value = tag.getString(key);
+            for (String key : tag.keySet()) {
+                String value = tag.getStringOr(key, "");
                 if (!value.isEmpty()) data.canonicalAnchors.put(key, value);
             }
             return data;
         }
 
-        @Override
-        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
             for (Map.Entry<String, String> entry : canonicalAnchors.entrySet()) {
                 tag.putString(entry.getKey(), entry.getValue());
             }
@@ -357,9 +376,7 @@ public final class TheftConsequences {
     }
 
     private static VillageIdentityData villageIdentityData(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(VillageIdentityData::new, VillageIdentityData::load),
-                VILLAGE_IDENTITIES_DATA_NAME);
+        return level.getDataStorage().computeIfAbsent(VillageIdentityData.TYPE);
     }
 
     private static boolean isVillageWoodBlock(BlockState state) {
@@ -491,7 +508,7 @@ public final class TheftConsequences {
     }
 
     @SubscribeEvent
-    public static void onBreak(BlockEvent.BreakEvent event) {
+    public static void onBreak(BreakBlockEvent event) {
         if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)) return;
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
         PlacementData data = data(level);
@@ -527,7 +544,7 @@ public final class TheftConsequences {
     public static void onVillagerJoin(EntityJoinLevelEvent event) {
         if (!(event.getEntity() instanceof Villager villager)
                 || !(event.getLevel() instanceof ServerLevel)) return;
-        if (villager.getPersistentData().getBoolean(BLACKSMITH_WEAPON_TAG)) {
+        if (villager.getPersistentData().getBooleanOr(BLACKSMITH_WEAPON_TAG, false)) {
             clearBlacksmithWeapon(villager);
         }
     }
@@ -638,6 +655,11 @@ public final class TheftConsequences {
                 : source.getDirectEntity() instanceof ServerPlayer directPlayer ? directPlayer : null;
     }
 
+    private static boolean isNight(ServerLevel level) {
+        long timeOfDay = Math.floorMod(level.getOverworldClockTime(), 24_000L);
+        return timeOfDay >= 13_000L && timeOfDay < 23_000L;
+    }
+
     @SubscribeEvent
     public static void onBedInteraction(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer player)
@@ -668,7 +690,7 @@ public final class TheftConsequences {
                 || !(event.getContainer() instanceof MerchantMenu menu)
                 || player.isCreative() || player.isSpectator()) return;
         updateWarningPriceForMenu(player, menu,
-                player.serverLevel().getServer().overworld().getGameTime());
+                player.level().getServer().overworld().getGameTime());
     }
 
     @SubscribeEvent
@@ -692,8 +714,8 @@ public final class TheftConsequences {
                 != VillagerStandingPolicy.HOSTILE) return;
 
         event.setProblem(Player.BedSleepingProblem.OTHER_PROBLEM);
-        player.displayClientMessage(Component.translatable(
-                "message.reactive_mobs.exiled_no_rest"), true);
+        player.sendOverlayMessage(Component.translatable(
+                "message.reactive_mobs.exiled_no_rest"));
     }
 
     @SubscribeEvent
@@ -719,15 +741,15 @@ public final class TheftConsequences {
         int standing = village == null ? VillagerStandingPolicy.NORMAL
                 : villagerStanding(player, now, village, site.identified());
         long remaining = TradeRefusalPolicy.remainingTicks(
-                now, player.getPersistentData().getLong(TRADE_REFUSAL_TAG));
+                now, player.getPersistentData().getLongOr(TRADE_REFUSAL_TAG, 0L));
         if (standing == VillagerStandingPolicy.FINAL_WARNING
                 && target instanceof Villager villager
                 && VillagerStandingPolicy.shouldRefuseDissonantTrade(
                         villager.getUUID().hashCode())) {
             if (hand == InteractionHand.MAIN_HAND) {
-                player.displayClientMessage(Component.translatable(
+                player.sendOverlayMessage(Component.translatable(
                         "message.reactive_mobs.trade_refused_vandals")
-                        .withStyle(ChatFormatting.RED), true);
+                        .withStyle(ChatFormatting.RED));
             }
             return true;
         }
@@ -744,20 +766,20 @@ public final class TheftConsequences {
     }
 
     private static String standingStorageKey(VillageKey village) {
-        return VillagerStandingPolicy.storageKey(village.dimension().location().toString(),
+        return VillagerStandingPolicy.storageKey(village.dimension().identifier().toString(),
                 village.centerX(), village.centerZ());
     }
 
     private static void migrateNearbyVillageEntry(CompoundTag villageData, VillageKey village) {
         String currentKey = standingStorageKey(village);
-        String dimension = village.dimension().location().toString();
+        String dimension = village.dimension().identifier().toString();
         List<String> matchingKeys = VillageIdentityPolicy.matchingStorageKeys(
                 dimension, village.centerX(), village.centerZ(),
-                new ArrayList<>(villageData.getAllKeys()));
+                new ArrayList<>(villageData.keySet()));
         matchingKeys.remove(currentKey);
         if (matchingKeys.isEmpty()) return;
 
-        CompoundTag merged = villageData.getCompound(currentKey).copy();
+        CompoundTag merged = villageData.getCompoundOrEmpty(currentKey).copy();
         for (String matchingKey : matchingKeys) {
             if (villageData.get(matchingKey) instanceof CompoundTag nearby) {
                 mergeVillageEntries(merged, nearby);
@@ -770,14 +792,14 @@ public final class TheftConsequences {
     private static void mergeVillageEntries(CompoundTag current, CompoundTag nearby) {
         if (nearby.contains("state")) {
             VillagerStandingPolicy.Resolution merged = VillagerStandingPolicy.mergeStanding(
-                    current.getInt("state"), current.getLong("until"),
-                    nearby.getInt("state"), nearby.getLong("until"));
+                    current.getIntOr("state", 0), current.getLongOr("until", 0L),
+                    nearby.getIntOr("state", 0), nearby.getLongOr("until", 0L));
             current.putInt("state", merged.state());
             current.putLong("until", merged.until());
         }
         if (nearby.contains("points")) {
-            current.putInt("points", Math.max(current.getInt("points"), nearby.getInt("points")));
-            current.putLong("until", Math.max(current.getLong("until"), nearby.getLong("until")));
+            current.putInt("points", Math.max(current.getIntOr("points", 0), nearby.getIntOr("points", 0)));
+            current.putLong("until", Math.max(current.getLongOr("until", 0L), nearby.getLongOr("until", 0L)));
         }
     }
 
@@ -787,24 +809,24 @@ public final class TheftConsequences {
             return VillagerStandingPolicy.NORMAL;
         }
         CompoundTag playerData = player.getPersistentData();
-        CompoundTag standings = playerData.getCompound(VILLAGE_STANDINGS_TAG);
+        CompoundTag standings = playerData.getCompoundOrEmpty(VILLAGE_STANDINGS_TAG);
         String key = standingStorageKey(village);
         if (allowLegacyMigration) migrateNearbyVillageEntry(standings, village);
-        int legacyState = playerData.getInt(VILLAGER_STANDING_TAG);
+        int legacyState = playerData.getIntOr(VILLAGER_STANDING_TAG, 0);
         if (legacyState > VillagerStandingPolicy.NORMAL && allowLegacyMigration) {
             if (!standings.contains(key)) {
                 CompoundTag migratedState = new CompoundTag();
                 migratedState.putInt("state", legacyState);
-                migratedState.putLong("until", playerData.getLong(VILLAGER_STANDING_UNTIL_TAG));
+                migratedState.putLong("until", playerData.getLongOr(VILLAGER_STANDING_UNTIL_TAG, 0L));
                 standings.put(key, migratedState);
             }
             playerData.remove(VILLAGER_STANDING_TAG);
             playerData.remove(VILLAGER_STANDING_UNTIL_TAG);
         }
 
-        CompoundTag villageState = standings.getCompound(key);
-        int state = villageState.getInt("state");
-        long until = villageState.getLong("until");
+        CompoundTag villageState = standings.getCompoundOrEmpty(key);
+        int state = villageState.getIntOr("state", 0);
+        long until = villageState.getLongOr("until", 0L);
         if (state <= VillagerStandingPolicy.NORMAL) {
             standings.remove(key);
             if (standings.isEmpty()) playerData.remove(VILLAGE_STANDINGS_TAG);
@@ -826,9 +848,9 @@ public final class TheftConsequences {
     }
 
     private static long villageStandingUntil(ServerPlayer player, VillageKey village) {
-        CompoundTag standings = player.getPersistentData().getCompound(VILLAGE_STANDINGS_TAG);
+        CompoundTag standings = player.getPersistentData().getCompoundOrEmpty(VILLAGE_STANDINGS_TAG);
         migrateNearbyVillageEntry(standings, village);
-        return standings.getCompound(standingStorageKey(village)).getLong("until");
+        return standings.getCompoundOrEmpty(standingStorageKey(village)).getLongOr("until", 0L);
     }
 
     private static void recordOffense(ServerLevel level, ServerPlayer player,
@@ -878,13 +900,13 @@ public final class TheftConsequences {
         setVillagerStanding(player, site.key(), next, until);
 
         if (current != next && next == VillagerStandingPolicy.WARNED) {
-            player.displayClientMessage(Component.translatable(
+            player.sendOverlayMessage(Component.translatable(
                     "message.reactive_mobs.villager_warned")
-                    .withStyle(ChatFormatting.YELLOW), true);
+                    .withStyle(ChatFormatting.YELLOW));
         } else if (current != next && next == VillagerStandingPolicy.FINAL_WARNING) {
-            player.displayClientMessage(Component.translatable(
+            player.sendOverlayMessage(Component.translatable(
                     "message.reactive_mobs.villager_final_warning")
-                    .withStyle(ChatFormatting.GOLD), true);
+                    .withStyle(ChatFormatting.GOLD));
         }
         if (next != VillagerStandingPolicy.HOSTILE) return;
 
@@ -903,7 +925,7 @@ public final class TheftConsequences {
     private static void setVillagerStanding(ServerPlayer player, VillageKey village,
                                             int state, long until) {
         CompoundTag playerData = player.getPersistentData();
-        CompoundTag standings = playerData.getCompound(VILLAGE_STANDINGS_TAG);
+        CompoundTag standings = playerData.getCompoundOrEmpty(VILLAGE_STANDINGS_TAG);
         String key = standingStorageKey(village);
         if (state == VillagerStandingPolicy.NORMAL) {
             standings.remove(key);
@@ -923,12 +945,12 @@ public final class TheftConsequences {
 
     private static int villageReputationPoints(ServerPlayer player, VillageKey village, long now) {
         CompoundTag playerData = player.getPersistentData();
-        CompoundTag reputations = playerData.getCompound(VILLAGE_REPUTATIONS_TAG);
+        CompoundTag reputations = playerData.getCompoundOrEmpty(VILLAGE_REPUTATIONS_TAG);
         String key = villageReputationStorageKey(village);
         migrateNearbyVillageEntry(reputations, village);
-        CompoundTag reputation = reputations.getCompound(key);
-        int points = VillageReputationPolicy.clampPoints(reputation.getInt("points"));
-        long until = reputation.getLong("until");
+        CompoundTag reputation = reputations.getCompoundOrEmpty(key);
+        int points = VillageReputationPolicy.clampPoints(reputation.getIntOr("points", 0));
+        long until = reputation.getLongOr("until", 0L);
         while (points > 0 && until > 0 && now >= until) {
             points = VillageReputationPolicy.decay(points);
             until = points == 0 ? 0 : until + VillageReputationPolicy.APPRECIATION_DURATION_TICKS;
@@ -954,14 +976,14 @@ public final class TheftConsequences {
     private static void setVillageReputationPoints(ServerPlayer player, VillageKey village,
                                                    int points, long now, long expiresAt) {
         CompoundTag playerData = player.getPersistentData();
-        CompoundTag reputations = playerData.getCompound(VILLAGE_REPUTATIONS_TAG);
+        CompoundTag reputations = playerData.getCompoundOrEmpty(VILLAGE_REPUTATIONS_TAG);
         String key = villageReputationStorageKey(village);
         migrateNearbyVillageEntry(reputations, village);
         points = VillageReputationPolicy.clampPoints(points);
         if (points == 0) {
             reputations.remove(key);
         } else {
-            CompoundTag reputation = reputations.getCompound(key);
+            CompoundTag reputation = reputations.getCompoundOrEmpty(key);
             reputation.putInt("points", points);
             reputation.putLong("until", Math.max(now, expiresAt));
             reputations.put(key, reputation);
@@ -979,8 +1001,8 @@ public final class TheftConsequences {
                                                       long now) {
         int points = villageReputationPoints(player, village, now);
         if (VillageReputationPolicy.stage(points) <= 0) return false;
-        long expiresAt = player.getPersistentData().getCompound(VILLAGE_REPUTATIONS_TAG)
-                .getCompound(villageReputationStorageKey(village)).getLong("until");
+        long expiresAt = player.getPersistentData().getCompoundOrEmpty(VILLAGE_REPUTATIONS_TAG)
+                .getCompoundOrEmpty(villageReputationStorageKey(village)).getLongOr("until", 0L);
         setVillageReputationPoints(player, village,
                 VillageReputationPolicy.afterOrdinaryOffense(points), now, expiresAt);
         return true;
@@ -990,16 +1012,16 @@ public final class TheftConsequences {
                                                   int points, String type, int cooldownTicks) {
         if (player.isCreative() || player.isSpectator()
                 || player.hasEffect(MobEffects.HERO_OF_THE_VILLAGE)) return;
-        long now = player.serverLevel().getGameTime();
+        long now = player.level().getGameTime();
         ContributionKey key = new ContributionKey(player.getUUID(), village, type);
         long nextAllowed = CONTRIBUTION_COOLDOWNS.getOrDefault(key, Long.MIN_VALUE);
         if (now < nextAllowed) return;
         CONTRIBUTION_COOLDOWNS.put(key, now + cooldownTicks);
         int current = villageReputationPoints(player, village,
-                player.serverLevel().getServer().overworld().getGameTime());
+                player.level().getServer().overworld().getGameTime());
         setVillageReputationPoints(player, village,
                 VillageReputationPolicy.addPoints(current, points),
-                player.serverLevel().getServer().overworld().getGameTime());
+                player.level().getServer().overworld().getGameTime());
     }
 
     private static void removeVillageReputationBar(ServerPlayer player) {
@@ -1020,18 +1042,18 @@ public final class TheftConsequences {
         else if (stage == 1) status = "appreciated";
         else status = "neutral";
         String translationKey = "bossbar.reactive_mobs.village_reputation." + status;
-        String villageName = villagePresetName(player.serverLevel(), village) + " Village";
+        String villageName = villagePresetName(player.level(), village) + " Village";
         if (player.hasEffect(MobEffects.HERO_OF_THE_VILLAGE)) {
             MobEffectInstance hero = player.getEffect(MobEffects.HERO_OF_THE_VILLAGE);
             return Component.translatable(translationKey, villageName,
                     VillagerStandingPolicy.formatRemainingTime(hero == null ? 0 : hero.getDuration()));
         }
         if (stage > 0) {
-            long until = player.getPersistentData().getCompound(VILLAGE_REPUTATIONS_TAG)
-                    .getCompound(villageReputationStorageKey(village)).getLong("until");
+            long until = player.getPersistentData().getCompoundOrEmpty(VILLAGE_REPUTATIONS_TAG)
+                    .getCompoundOrEmpty(villageReputationStorageKey(village)).getLongOr("until", 0L);
             return Component.translatable(translationKey, villageName,
                     VillagerStandingPolicy.formatRemainingTime(Math.max(0, until
-                            - player.serverLevel().getServer().overworld().getGameTime())));
+                            - player.level().getServer().overworld().getGameTime())));
         }
         return Component.translatable(translationKey, villageName);
     }
@@ -1105,7 +1127,7 @@ public final class TheftConsequences {
             int standing = villagerStanding(player, standingNow, site.key(), true);
             if (active == null || !active.village().equals(site.key())) {
                 removeVillageReputationBar(player);
-                ServerBossEvent bar = new ServerBossEvent(
+                ServerBossEvent bar = new ServerBossEvent(UUID.randomUUID(),
                         villageReputationBarName(player, site.key(), points, stage, standing),
                         BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS);
                 active = new ActiveVillageBar(site.key(), bar);
@@ -1135,7 +1157,7 @@ public final class TheftConsequences {
 
     private static void updateWarningPriceForMenu(ServerPlayer player, MerchantMenu menu,
                                                   long standingNow) {
-        Villager villager = player.serverLevel().getEntitiesOfClass(Villager.class,
+        Villager villager = player.level().getEntitiesOfClass(Villager.class,
                         player.getBoundingBox().inflate(16),
                         candidate -> candidate.isTrading() && candidate.getTradingPlayer() == player
                                 && candidate.getOffers() == menu.getOffers())
@@ -1145,7 +1167,7 @@ public final class TheftConsequences {
             return;
         }
 
-        VillageSite site = villageSite(player.serverLevel(), villager.blockPosition());
+        VillageSite site = villageSite(player.level(), villager.blockPosition());
         int standing = villagerStanding(player, standingNow, site.key(), site.identified());
         updateTradeContribution(player, site.key(), menu.getOffers(),
                 standing == VillagerStandingPolicy.NORMAL);
@@ -1196,9 +1218,9 @@ public final class TheftConsequences {
         if (emeraldsSpent <= 0 || player.isCreative() || player.isSpectator()
                 || player.hasEffect(MobEffects.HERO_OF_THE_VILLAGE)) return;
         CompoundTag playerData = player.getPersistentData();
-        CompoundTag remainders = playerData.getCompound("reactive_mobs_village_trade_remainders");
+        CompoundTag remainders = playerData.getCompoundOrEmpty("reactive_mobs_village_trade_remainders");
         String key = villageReputationStorageKey(village);
-        int remainder = remainders.getInt(key);
+        int remainder = remainders.getIntOr(key, 0);
         VillageReputationPolicy.TradeReward reward =
                 VillageReputationPolicy.tradeReward(emeraldsSpent, remainder);
         if (reward.remainder() == 0) remainders.remove(key);
@@ -1206,7 +1228,7 @@ public final class TheftConsequences {
         if (remainders.isEmpty()) playerData.remove("reactive_mobs_village_trade_remainders");
         else playerData.put("reactive_mobs_village_trade_remainders", remainders);
         if (reward.points() > 0) {
-            long now = player.serverLevel().getServer().overworld().getGameTime();
+            long now = player.level().getServer().overworld().getGameTime();
             int current = villageReputationPoints(player, village, now);
             setVillageReputationPoints(player, village,
                     VillageReputationPolicy.addPoints(current, reward.points()), now);
@@ -1273,7 +1295,7 @@ public final class TheftConsequences {
     private static void showPriorityActionBarMessage(ServerLevel level, ServerPlayer player,
                                                       Component message) {
         reserveActionBarNotice(level, player);
-        player.displayClientMessage(message, true);
+        player.sendOverlayMessage(message);
     }
 
     private static boolean hasActiveActionBarNotice(ServerLevel level, ServerPlayer player,
@@ -1289,7 +1311,7 @@ public final class TheftConsequences {
     }
 
     private static boolean isInVillage(ServerPlayer player, VillageKey village) {
-        VillageSite site = villageSite(player.serverLevel(), player.blockPosition());
+        VillageSite site = villageSite(player.level(), player.blockPosition());
         return site.identified() && site.key().equals(village);
     }
 
@@ -1298,18 +1320,18 @@ public final class TheftConsequences {
         long remaining = TradeRefusalPolicy.remainingTicks(
                 standingNow, villageStandingUntil(player, village));
         if (remaining == 0) return;
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (hasActiveActionBarNotice(level, player, level.getGameTime())) return;
         Component status = Component.translatable(
                 "message.reactive_mobs.villager_hostile_status",
                 VillagerStandingPolicy.formatRemainingTime(remaining))
                 .withStyle(ChatFormatting.RED);
-        player.displayClientMessage(status, true);
+        player.sendOverlayMessage(status);
     }
 
     private static boolean hasAnyStanding(ServerPlayer player) {
         CompoundTag data = player.getPersistentData();
-        return data.contains(VILLAGE_STANDINGS_TAG) || data.getInt(VILLAGER_STANDING_TAG) > 0;
+        return data.contains(VILLAGE_STANDINGS_TAG) || data.getIntOr(VILLAGER_STANDING_TAG, 0) > 0;
     }
 
     private static void updateHostileStandingStatuses(ServerLevel level, long standingNow) {
@@ -1348,7 +1370,7 @@ public final class TheftConsequences {
     }
 
     private static void defendEnforcerSelf(Villager villager, ServerPlayer attacker, ServerLevel level) {
-        if (!level.isNight() || hasUsableHomeBed(villager, level)) return;
+        if (!isNight(level) || hasUsableHomeBed(villager, level)) return;
         villager.stopSleeping();
         villager.getBrain().setActiveActivityIfPossible(Activity.IDLE);
         villager.setTarget(attacker);
@@ -1362,17 +1384,17 @@ public final class TheftConsequences {
     }
 
     private static BlacksmithCombatPolicy.Weapon enforcerWeapon(Villager villager) {
-        VillagerProfession profession = villager.getVillagerData().getProfession();
+        var profession = villager.getVillagerData().profession();
         return BlacksmithCombatPolicy.weapon(
-                profession == VillagerProfession.ARMORER,
-                profession == VillagerProfession.TOOLSMITH,
-                profession == VillagerProfession.WEAPONSMITH,
-                profession == VillagerProfession.LEATHERWORKER,
-                profession == VillagerProfession.MASON,
-                profession == VillagerProfession.FLETCHER,
-                profession == VillagerProfession.BUTCHER,
-                profession == VillagerProfession.FARMER,
-                profession == VillagerProfession.NITWIT);
+                profession.is(VillagerProfession.ARMORER),
+                profession.is(VillagerProfession.TOOLSMITH),
+                profession.is(VillagerProfession.WEAPONSMITH),
+                profession.is(VillagerProfession.LEATHERWORKER),
+                profession.is(VillagerProfession.MASON),
+                profession.is(VillagerProfession.FLETCHER),
+                profession.is(VillagerProfession.BUTCHER),
+                profession.is(VillagerProfession.FARMER),
+                profession.is(VillagerProfession.NITWIT));
     }
 
     private static void equipEnforcerWeapon(Villager villager, Item weapon) {
@@ -1474,7 +1496,7 @@ public final class TheftConsequences {
                     }
                     if (!BLACKSMITH_ATTACKS.containsKey(villager.getUUID())
                             && !ENFORCER_DEFENSES.containsKey(villager.getUUID())
-                            && villager.getPersistentData().getBoolean(BLACKSMITH_WEAPON_TAG)) {
+                            && villager.getPersistentData().getBooleanOr(BLACKSMITH_WEAPON_TAG, false)) {
                         clearBlacksmithWeapon(villager);
                     }
                 }
@@ -1503,7 +1525,7 @@ public final class TheftConsequences {
             if (BlacksmithCombatPolicy.shouldAttack(true, true, villager.hasLineOfSight(hostileMob),
                     villager.distanceToSqr(hostileMob), now, defense.attackReadyAt)) {
                 villager.swing(InteractionHand.MAIN_HAND);
-                hostileMob.hurt(level.damageSources().mobAttack(villager),
+                hostileMob.hurtServer(level, level.damageSources().mobAttack(villager),
                         BlacksmithCombatPolicy.attackDamage(weaponType));
                 defense.attackReadyAt = now + BlacksmithCombatPolicy.ATTACK_COOLDOWN_TICKS;
             }
@@ -1521,13 +1543,13 @@ public final class TheftConsequences {
             if (!(entity instanceof Villager villager) || !villager.isAlive()
                     || !(found instanceof ServerPlayer attacker) || !attacker.isAlive()
                     || attacker.isCreative() || attacker.isSpectator()
-                    || !level.isNight() || hasUsableHomeBed(villager, level)
+                    || !isNight(level) || hasUsableHomeBed(villager, level)
                     || now >= defense.until || villager.distanceToSqr(attacker) > 32.0 * 32.0) {
                 if (entity instanceof Villager villager) {
                     if (villager.getTarget() != null && villager.getTarget().getUUID().equals(defense.player))
                         villager.setTarget(null);
                     villager.getNavigation().stop();
-                    if (villager.getPersistentData().getBoolean(BLACKSMITH_WEAPON_TAG))
+                    if (villager.getPersistentData().getBooleanOr(BLACKSMITH_WEAPON_TAG, false))
                         clearBlacksmithWeapon(villager);
                 }
                 iter.remove();
@@ -1552,7 +1574,7 @@ public final class TheftConsequences {
             if (BlacksmithCombatPolicy.shouldAttack(true, true, villager.hasLineOfSight(attacker),
                     villager.distanceToSqr(attacker), now, defense.attackReadyAt)) {
                 villager.swing(InteractionHand.MAIN_HAND);
-                if (attacker.hurt(level.damageSources().mobAttack(villager),
+                if (attacker.hurtServer(level, level.damageSources().mobAttack(villager),
                         BlacksmithCombatPolicy.attackDamage(weaponType))) {
                     attacker.knockback(0.35, villager.getX() - attacker.getX(),
                             villager.getZ() - attacker.getZ());
@@ -1564,7 +1586,7 @@ public final class TheftConsequences {
     }
 
     private static boolean isVanillaVillagerRestTime(ServerLevel level) {
-        return VillagerSleepPolicy.isVanillaRestSchedule(level.getDayTime());
+        return VillagerSleepPolicy.isVanillaRestSchedule(level.getOverworldClockTime());
     }
 
     private static boolean hasUsableHomeBed(Villager villager, ServerLevel level) {
@@ -1584,17 +1606,17 @@ public final class TheftConsequences {
 
     private static boolean isVillageEnforcer(Villager villager) {
         if (villager.isBaby()) return false;
-        VillagerProfession profession = villager.getVillagerData().getProfession();
+        var profession = villager.getVillagerData().profession();
         return BlacksmithCombatPolicy.isEnforcerProfession(
-                profession == VillagerProfession.ARMORER,
-                profession == VillagerProfession.TOOLSMITH,
-                profession == VillagerProfession.WEAPONSMITH,
-                profession == VillagerProfession.LEATHERWORKER,
-                profession == VillagerProfession.MASON,
-                profession == VillagerProfession.FLETCHER,
-                profession == VillagerProfession.BUTCHER,
-                profession == VillagerProfession.FARMER,
-                profession == VillagerProfession.NITWIT);
+                profession.is(VillagerProfession.ARMORER),
+                profession.is(VillagerProfession.TOOLSMITH),
+                profession.is(VillagerProfession.WEAPONSMITH),
+                profession.is(VillagerProfession.LEATHERWORKER),
+                profession.is(VillagerProfession.MASON),
+                profession.is(VillagerProfession.FLETCHER),
+                profession.is(VillagerProfession.BUTCHER),
+                profession.is(VillagerProfession.FARMER),
+                profession.is(VillagerProfession.NITWIT));
     }
 
     private static void startBlacksmithAttacks(ServerLevel level, ServerPlayer player,
@@ -1711,7 +1733,7 @@ public final class TheftConsequences {
             villager.setTarget(null);
         }
         villager.getNavigation().stop();
-        if (villager.getPersistentData().getBoolean(BLACKSMITH_WEAPON_TAG)) {
+        if (villager.getPersistentData().getBooleanOr(BLACKSMITH_WEAPON_TAG, false)) {
             clearBlacksmithWeapon(villager);
         }
     }
@@ -1801,7 +1823,7 @@ public final class TheftConsequences {
             if (VillageEvictionPolicy.hasReturnedToVillage(
                     horizontalDistanceSquared(villager, returning.center))) {
                 villager.getNavigation().stop();
-                if (villager.getPersistentData().getBoolean(BLACKSMITH_WEAPON_TAG)) {
+                if (villager.getPersistentData().getBooleanOr(BLACKSMITH_WEAPON_TAG, false)) {
                     clearBlacksmithWeapon(villager);
                 }
                 iter.remove();
@@ -1912,7 +1934,7 @@ public final class TheftConsequences {
                         villager.setTarget(null);
                     }
                     if (!villager.isSleeping()) villager.getNavigation().stop();
-                    if (villager.getPersistentData().getBoolean(BLACKSMITH_WEAPON_TAG)) {
+                    if (villager.getPersistentData().getBooleanOr(BLACKSMITH_WEAPON_TAG, false)) {
                         clearBlacksmithWeapon(villager);
                     }
                     assault.restSuspended = true;
@@ -1924,17 +1946,17 @@ public final class TheftConsequences {
             villager.setPersistenceRequired();
             villager.getBrain().eraseMemory(MemoryModuleType.AVOID_TARGET);
             villager.getPersistentData().putBoolean(BLACKSMITH_WEAPON_TAG, true);
-            VillagerProfession profession = villager.getVillagerData().getProfession();
+            var profession = villager.getVillagerData().profession();
             BlacksmithCombatPolicy.Weapon weaponType = BlacksmithCombatPolicy.weapon(
-                    profession == VillagerProfession.ARMORER,
-                    profession == VillagerProfession.TOOLSMITH,
-                    profession == VillagerProfession.WEAPONSMITH,
-                    profession == VillagerProfession.LEATHERWORKER,
-                    profession == VillagerProfession.MASON,
-                    profession == VillagerProfession.FLETCHER,
-                    profession == VillagerProfession.BUTCHER,
-                    profession == VillagerProfession.FARMER,
-                    profession == VillagerProfession.NITWIT);
+                    profession.is(VillagerProfession.ARMORER),
+                    profession.is(VillagerProfession.TOOLSMITH),
+                    profession.is(VillagerProfession.WEAPONSMITH),
+                    profession.is(VillagerProfession.LEATHERWORKER),
+                    profession.is(VillagerProfession.MASON),
+                    profession.is(VillagerProfession.FLETCHER),
+                    profession.is(VillagerProfession.BUTCHER),
+                    profession.is(VillagerProfession.FARMER),
+                    profession.is(VillagerProfession.NITWIT));
             Item weapon = switch (weaponType) {
                 case IRON_AXE -> Items.IRON_AXE;
                 case IRON_PICKAXE -> Items.IRON_PICKAXE;
@@ -1960,7 +1982,7 @@ public final class TheftConsequences {
             if (BlacksmithCombatPolicy.shouldAttack(true, true, villager.hasLineOfSight(player),
                     villager.distanceToSqr(player), now, assault.attackReadyAt)) {
                 villager.swing(InteractionHand.MAIN_HAND);
-                if (player.hurt(level.damageSources().mobAttack(villager),
+                if (player.hurtServer(level, level.damageSources().mobAttack(villager),
                         BlacksmithCombatPolicy.attackDamage(weaponType))) {
                     player.knockback(0.35, villager.getX() - player.getX(),
                             villager.getZ() - player.getZ());
@@ -2088,7 +2110,7 @@ public final class TheftConsequences {
         playerData.remove("reactive_mobs_village_trade_remainders");
         playerData.remove(PRESERVE_VILLAGE_HOSTILITY_ON_RESPAWN_TAG);
         // Immediately clear any action-bar text already sent before the death event.
-        player.displayClientMessage(Component.empty(), true);
+        player.sendOverlayMessage(Component.empty());
 
         UUID playerId = player.getUUID();
         // Do not tear down golem controllers here. Their own tick logic handles a dead target.
@@ -2142,7 +2164,7 @@ public final class TheftConsequences {
         for (Entity entity : level.getAllEntities()) {
             if (!(entity instanceof Villager villager) || !villager.isAlive()) continue;
             CompoundTag data = villager.getPersistentData();
-            boolean ourEffect = data.getBoolean(SLEEP_REGENERATION_TAG);
+            boolean ourEffect = data.getBooleanOr(SLEEP_REGENERATION_TAG, false);
             MobEffectInstance current = villager.getEffect(MobEffects.REGENERATION);
 
             if (villager.isSleeping()) {
@@ -2184,15 +2206,15 @@ public final class TheftConsequences {
                 current = null;
             }
 
-            CompoundTag previous = data.getCompound(SLEEP_REGENERATION_PREVIOUS_TAG);
+            CompoundTag previous = data.getCompoundOrEmpty(SLEEP_REGENERATION_PREVIOUS_TAG);
             if (current == null && !previous.isEmpty()) {
-                long elapsed = Math.max(0L, now - previous.getLong("applied_at"));
-                int remaining = previous.getInt("duration") - (int) Math.min(Integer.MAX_VALUE, elapsed);
+                long elapsed = Math.max(0L, now - previous.getLongOr("applied_at", 0L));
+                int remaining = previous.getIntOr("duration", 0) - (int) Math.min(Integer.MAX_VALUE, elapsed);
                 if (remaining > 0) {
                     villager.addEffect(new MobEffectInstance(MobEffects.REGENERATION,
-                            remaining, previous.getInt("amplifier"),
-                            previous.getBoolean("ambient"), previous.getBoolean("visible"),
-                            previous.getBoolean("show_icon")));
+                            remaining, previous.getIntOr("amplifier", 0),
+                            previous.getBooleanOr("ambient", false), previous.getBooleanOr("visible", false),
+                            previous.getBooleanOr("show_icon", false)));
                 }
             }
             data.remove(SLEEP_REGENERATION_TAG);

@@ -73,8 +73,8 @@ public final class Drops {
         int looting = killer.getMainHandItem().getEnchantmentLevel(
                 level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.LOOTING));
         for (Rule r : rules) {
-            if (level.random.nextFloat() < r.chance() + 0.05f * looting) {
-                int n = r.min() + level.random.nextInt(r.max() - r.min() + 1);
+            if (level.getRandom().nextFloat() < r.chance() + 0.05f * looting) {
+                int n = r.min() + level.getRandom().nextInt(r.max() - r.min() + 1);
                 ItemEntity drop = new ItemEntity(level, entity.getX(), entity.getY(), entity.getZ(),
                         new ItemStack(r.item(), n));
                 drop.setDefaultPickUpDelay();

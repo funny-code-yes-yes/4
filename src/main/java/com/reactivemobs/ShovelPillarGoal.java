@@ -25,7 +25,7 @@ final class ShovelPillarGoal extends Goal {
 
     private int blocksLeft() {
         CompoundTag data = zombie.getPersistentData();
-        return data.contains(BLOCKS) ? data.getInt(BLOCKS) : ShovelBuildPolicy.INITIAL_BLOCKS;
+        return data.contains(BLOCKS) ? data.getIntOr(BLOCKS, 0) : ShovelBuildPolicy.INITIAL_BLOCKS;
     }
 
     /** The player being climbed towards, or null if there is no reason to pole. */

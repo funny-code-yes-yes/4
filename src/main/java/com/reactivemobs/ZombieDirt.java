@@ -2,9 +2,11 @@ package com.reactivemobs;
 
 import java.util.HashMap;
 import java.util.Map;
+import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -12,9 +14,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 /** Frosted-ice style decay for ordinary dirt placed by shovel zombies. Saved with the world. */
@@ -35,23 +39,26 @@ public final class ZombieDirt extends SavedData {
 
     private final Map<BlockPos, Decay> blocks = new HashMap<>();
 
+    private static final Codec<ZombieDirt> CODEC = CompoundTag.CODEC.xmap(ZombieDirt::load, ZombieDirt::save);
+    private static final SavedDataType<ZombieDirt> TYPE = new SavedDataType<>(
+            Identifier.withDefaultNamespace(NAME), ZombieDirt::new, CODEC, DataFixTypes.LEVEL);
+
     private static ZombieDirt get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(ZombieDirt::new, ZombieDirt::load), NAME);
+        return level.getDataStorage().computeIfAbsent(TYPE);
     }
 
-    private static ZombieDirt load(CompoundTag tag, HolderLookup.Provider registries) {
+    private static ZombieDirt load(CompoundTag tag) {
         ZombieDirt data = new ZombieDirt();
-        for (Tag entry : tag.getList("blocks", Tag.TAG_COMPOUND)) {
+        for (Tag entry : tag.getListOrEmpty("blocks")) {
             CompoundTag block = (CompoundTag) entry;
-            data.blocks.put(BlockPos.of(block.getLong("pos")),
-                    new Decay(block.getInt("age"), block.getLong("next")));
+            data.blocks.put(BlockPos.of(block.getLongOr("pos", 0L)),
+                    new Decay(block.getIntOr("age", 0), block.getLongOr("next", 0L)));
         }
         return data;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+    private CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
         ListTag list = new ListTag();
         blocks.forEach((pos, decay) -> {
             CompoundTag block = new CompoundTag();
@@ -68,7 +75,7 @@ public final class ZombieDirt extends SavedData {
     static void track(ServerLevel level, BlockPos pos) {
         ZombieDirt data = get(level);
         data.blocks.put(pos.immutable(),
-                new Decay(0, level.getGameTime() + 60 + level.random.nextInt(61)));
+                new Decay(0, level.getGameTime() + 60 + level.getRandom().nextInt(61)));
         data.setDirty();
     }
 
@@ -103,7 +110,7 @@ public final class ZombieDirt extends SavedData {
             }
             if (decay.age < MAX_AGE) {
                 decay.age++;
-                decay.next = now + 20 + level.random.nextInt(21);
+                decay.next = now + 20 + level.getRandom().nextInt(21);
                 level.destroyBlockProgress(crackId(pos), pos, decay.age * 3 - 1);
                 data.setDirty();
             } else {
@@ -120,7 +127,7 @@ public final class ZombieDirt extends SavedData {
 
     // A player breaking or replacing the block ends the tracking, so their own blocks are safe.
     @SubscribeEvent
-    public static void onBreak(BlockEvent.BreakEvent event) {
+    public static void onBreak(BreakBlockEvent event) {
         if (event.getLevel() instanceof ServerLevel level) get(level).forget(level, event.getPos());
     }
 
