@@ -482,13 +482,10 @@ public final class Behaviors {
                 && mob.level() instanceof ServerLevel level && !isEnd(level)) {
             villageAlarm(level, villager, mob, level.getGameTime());
         }
-        if (mob instanceof IronGolem && mob.level() instanceof ServerLevel level) {
-            VillageGolemDefense defense = VILLAGE_GOLEM_DEFENSES.get(mob.getUUID());
-            if (defense != null && defense.dimension().equals(level.dimension())
-                    && level.getGameTime() < defense.expiresAt()
-                    && level.getEntity(defense.attacker()) instanceof Mob attacker
-                    && attacker.isAlive() && attacker instanceof Enemy) {
-                if (target != attacker) event.setNewAboutToBeSetTarget(attacker);
+        if (mob instanceof IronGolem golem) {
+            Mob defenseTarget = activeVillageDefenseTarget(golem);
+            if (defenseTarget != null) {
+                if (target != defenseTarget) event.setNewAboutToBeSetTarget(defenseTarget);
                 return;
             }
         }
@@ -700,8 +697,24 @@ public final class Behaviors {
 
     // Village retaliation uses ordinary golem pursuit and its vanilla melee goal.
     static void alertGolemForVillage(IronGolem golem, ServerPlayer player) {
-        golem.setTarget(player);
-        golem.getNavigation().moveTo(player, 1.0);
+        LivingEntity target = activeVillageDefenseTarget(golem);
+        if (target == null) target = player;
+        if (golem.getTarget() != target) {
+            golem.setTarget(target);
+            golem.getNavigation().moveTo(target, 1.0);
+        } else if (golem.getNavigation().isDone()) {
+            golem.getNavigation().moveTo(target, 1.0);
+        }
+    }
+
+    private static Mob activeVillageDefenseTarget(IronGolem golem) {
+        if (!(golem.level() instanceof ServerLevel level)) return null;
+        VillageGolemDefense defense = VILLAGE_GOLEM_DEFENSES.get(golem.getUUID());
+        if (defense == null || !defense.dimension().equals(level.dimension())
+                || level.getGameTime() >= defense.expiresAt()) return null;
+        Entity entity = level.getEntity(defense.attacker());
+        return entity instanceof Mob attacker && attacker.isAlive() && attacker instanceof Enemy
+                ? attacker : null;
     }
 
     // ---- Village defence: golems rally to a hurt villager/golem, villagers spread panic ----
