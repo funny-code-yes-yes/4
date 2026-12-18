@@ -476,6 +476,11 @@ public final class Behaviors {
     public static void onLivingChangeTarget(LivingChangeTargetEvent event) {
         if (!(event.getEntity() instanceof Mob mob)) return;
         LivingEntity target = event.getNewAboutToBeSetTarget();
+        if (mob instanceof Enemy && target instanceof Villager villager
+                && !FLEEING.containsKey(mob.getUUID())
+                && mob.level() instanceof ServerLevel level && !isEnd(level)) {
+            villageAlarm(level, villager, mob, level.getGameTime());
+        }
         if (mob instanceof IronGolem && mob.level() instanceof ServerLevel level) {
             VillageGolemDefense defense = VILLAGE_GOLEM_DEFENSES.get(mob.getUUID());
             if (defense != null && defense.dimension().equals(level.dimension())
@@ -703,10 +708,19 @@ public final class Behaviors {
         for (IronGolem g : level.getEntitiesOfClass(IronGolem.class,
                 victim.getBoundingBox().inflate(28), Entity::isAlive)) {
             GOLEM_RECOVERY.remove(g.getUUID());
+            VillageGolemDefense previous = VILLAGE_GOLEM_DEFENSES.get(g.getUUID());
+            boolean sameDefense = previous != null
+                    && previous.dimension().equals(level.dimension())
+                    && previous.attacker().equals(attacker.getUUID())
+                    && now < previous.expiresAt();
             VILLAGE_GOLEM_DEFENSES.put(g.getUUID(), new VillageGolemDefense(
                     level.dimension(), attacker.getUUID(), now + 20 * 10));
-            g.setTarget(attacker);
-            g.getNavigation().moveTo(attacker, 1.0);
+            if (g.getTarget() != attacker) {
+                g.setTarget(attacker);
+                g.getNavigation().moveTo(attacker, 1.0);
+            } else if (!sameDefense || g.getNavigation().isDone()) {
+                g.getNavigation().moveTo(attacker, 1.0);
+            }
         }
         for (Villager v : level.getEntitiesOfClass(Villager.class,
                 victim.getBoundingBox().inflate(16), e -> e != victim && e.isAlive())) {

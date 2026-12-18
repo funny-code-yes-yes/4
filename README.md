@@ -7,7 +7,7 @@ This is a separate NeoForge port; the repository root remains the Forge 1.20.1 p
 ## 0.2.26 changes
 - Village reputation now keeps a persisted center identity when villager/home fallback positions drift, and migrates nearby previous reputation/standing records so exile remains village-scoped after leaving and returning.
 - Exile bossbars switch to a newly identified village when entering it rather than temporarily sticking to a nearby village.
-- Golems immediately target a hostile attacker that hurts a villager or golem and maintain that backup target through vanilla target changes until the threat is gone or the defense timer expires.
+- Golems immediately target hostile mobs that target or hurt a villager or golem, then maintain backup through vanilla target changes without resetting the same pursuit path on every repeated hit.
 
 Build from this directory with `gradle test build`. The mod jar is written to `build/libs/`.
 
