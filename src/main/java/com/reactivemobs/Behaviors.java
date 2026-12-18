@@ -11,7 +11,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobType;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.PathfinderMob;
@@ -2404,7 +2403,7 @@ public final class Behaviors {
                 hurt.sort(Comparator.comparingDouble(LivingEntity::getHealth));
                 target = hurt.get(0);
                 // Instant Health would hurt undead, so they get Regeneration instead.
-                boolean undead = target.getMobType() == MobType.UNDEAD;
+                boolean undead = target.getType().builtInRegistryHolder().is(EntityTypeTags.UNDEAD);
                 contents = new PotionContents(undead ? Potions.REGENERATION : Potions.HEALING);
             } else {
                 List<Monster> fighting = level.getEntitiesOfClass(Monster.class, witch.getBoundingBox().inflate(10),
