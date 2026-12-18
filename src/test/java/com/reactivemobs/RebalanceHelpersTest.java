@@ -120,6 +120,14 @@ class RebalanceHelpersTest {
         assertTrue(VillageGolemDefensePolicy.shouldRetarget(true, false));
         assertFalse(VillageGolemDefensePolicy.shouldRetarget(true, true));
         assertFalse(VillageGolemDefensePolicy.shouldRetarget(false, false));
+        assertTrue(VillageGolemDefensePolicy.shouldExtendDefense(
+                true, true, true, true, 10_000));
+        assertTrue(VillageGolemDefensePolicy.shouldExtendDefense(
+                true, true, true, false, 32 * 32));
+        assertFalse(VillageGolemDefensePolicy.shouldExtendDefense(
+                true, true, true, false, 32 * 32 + 1));
+        assertFalse(VillageGolemDefensePolicy.shouldExtendDefense(
+                true, true, false, true, 0));
     }
 
     @Test

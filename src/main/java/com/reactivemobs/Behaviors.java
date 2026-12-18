@@ -224,7 +224,8 @@ public final class Behaviors {
     private record TickCooldown(ResourceKey<Level> dimension, long tick) {}
     private record PendingShieldDisable(ResourceKey<Level> dimension, long tick) {}
     private record ShieldTarget(ResourceKey<Level> dimension, UUID player, long lastTargetedTick) {}
-    private record VillageGolemDefense(ResourceKey<Level> dimension, UUID attacker, long expiresAt) {}
+    private record VillageGolemDefense(ResourceKey<Level> dimension, UUID attacker,
+                                       UUID protectedResident, long expiresAt) {}
     private record ShieldBlock(ResourceKey<Level> dimension, long tick) {}
     private record ReachCheck(ResourceKey<Level> dimension, long tick, boolean unreachable) {}
     private record DescentPlan(ResourceKey<Level> dimension, BlockPos edge, long computedAt) {}
@@ -712,9 +713,10 @@ public final class Behaviors {
             boolean sameDefense = previous != null
                     && previous.dimension().equals(level.dimension())
                     && previous.attacker().equals(attacker.getUUID())
+                    && previous.protectedResident().equals(victim.getUUID())
                     && now < previous.expiresAt();
             VILLAGE_GOLEM_DEFENSES.put(g.getUUID(), new VillageGolemDefense(
-                    level.dimension(), attacker.getUUID(), now + 20 * 10));
+                    level.dimension(), attacker.getUUID(), victim.getUUID(), now + 20 * 10));
             if (g.getTarget() != attacker) {
                 g.setTarget(attacker);
                 g.getNavigation().moveTo(attacker, 1.0);
@@ -738,9 +740,22 @@ public final class Behaviors {
 
             Entity golemEntity = level.getEntity(entry.getKey());
             Entity attackerEntity = level.getEntity(defense.attacker());
+            Entity residentEntity = level.getEntity(defense.protectedResident());
             boolean golemAlive = golemEntity instanceof IronGolem golem && golem.isAlive();
             boolean attackerAlive = attackerEntity instanceof Mob attacker && attacker.isAlive();
             boolean attackerIsHostile = attackerEntity instanceof Enemy;
+            boolean residentAlive = residentEntity instanceof LivingEntity resident
+                    && resident.isAlive();
+            boolean targetsResident = attackerEntity instanceof Mob attacker
+                    && attacker.getTarget() == residentEntity;
+            double threatDistance = attackerEntity == null || residentEntity == null
+                    ? Double.POSITIVE_INFINITY : attackerEntity.distanceToSqr(residentEntity);
+            if (VillageGolemDefensePolicy.shouldExtendDefense(attackerAlive, attackerIsHostile,
+                    residentAlive, targetsResident, threatDistance)) {
+                defense = new VillageGolemDefense(defense.dimension(), defense.attacker(),
+                        defense.protectedResident(), now + 20 * 10);
+                entry.setValue(defense);
+            }
             if (!VillageGolemDefensePolicy.shouldContinueDefense(golemAlive, attackerAlive,
                     attackerIsHostile, now, defense.expiresAt())) {
                 if (golemEntity instanceof IronGolem golem && golem.getTarget() != null
