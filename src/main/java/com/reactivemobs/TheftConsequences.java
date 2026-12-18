@@ -1419,7 +1419,7 @@ public final class TheftConsequences {
             EnforcerMobDefense active = ENFORCER_MOB_DEFENSES.get(villager.getUUID());
             if (active != null && active.dimension.equals(level.dimension())) {
                 Entity currentTarget = level.getEntity(active.target);
-                if (currentTarget instanceof Zombie currentMob && currentMob.isAlive()
+                if (currentTarget instanceof Mob currentMob && currentMob instanceof Enemy
                         && currentMob.isAlive()
                         && villager.distanceToSqr(currentMob) <= 24.0 * 24.0) {
                     continue;
@@ -1427,12 +1427,13 @@ public final class TheftConsequences {
             }
 
             Mob nearestHostile = null;
-            double nearestDistance = 16.0 * 16.0;
+            double nearestDistance = Double.POSITIVE_INFINITY;
             for (Mob candidate : level.getEntitiesOfClass(Mob.class,
                     villager.getBoundingBox().inflate(16.0),
-                    mob -> mob instanceof Zombie && mob.isAlive())) {
+                    mob -> BlacksmithCombatPolicy.shouldAcquireNearbyHostile(
+                            mob instanceof Enemy, mob.isAlive(), villager.distanceToSqr(mob)))) {
                 double distance = villager.distanceToSqr(candidate);
-                if (distance < nearestDistance) {
+                if (nearestHostile == null || distance < nearestDistance) {
                     nearestDistance = distance;
                     nearestHostile = candidate;
                 }

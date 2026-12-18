@@ -1,8 +1,11 @@
-# Harder Than Hardcore HTHv0.2.26 (Prototype)
+# Harder Than Hardcore HTHv0.2.27 (Prototype)
 
 NeoForge 1.21.1 · Java 21. The core feature set is in place; this release begins focused bug-fixing and refinement.
 
 This is a separate NeoForge port; the repository root remains the Forge 1.20.1 project. It targets Minecraft 1.21.1, NeoForge 21.1.268, and Java 21.
+
+## 0.2.27 changes
+- Proactive village enforcers now defend against all hostile mobs instead of only zombies.
 
 ## 0.2.26 changes
 - Village reputation now keeps a persisted center identity when villager/home fallback positions drift, and migrates nearby previous reputation/standing records so exile remains village-scoped after leaving and returning.
@@ -88,7 +91,7 @@ Newly generated armor has a 20% chance to receive a mob-family trim; its materia
 - Villager attack updates now iterate a stable snapshot and re-check tracking entries after event callbacks, preventing nested cleanup from invalidating the active map iteration.
 
 - Shovel zombies retain an active stair or pillar build until they actually reach the new step; stair placement now searches nearby forward cells and handles one-block elevation changes.
-- Only armorers, toolsmiths, weaponsmiths, masons, fletchers, leatherworkers, and butchers become village enforcers. Other professions ignore hostile village standing.
+- Armorers, toolsmiths, weaponsmiths, masons, fletchers, leatherworkers, butchers, farmers, and nitwits become village enforcers. Other professions ignore hostile village standing.
 - Masons use iron pickaxes; toolsmiths and weaponsmiths use iron swords; fletchers use bows; armorers and butchers use iron axes; leatherworkers use wooden swords.
 - Village retaliation suspends in creative/spectator mode and resumes in survival while the hostile standing remains active.
 - Griefing warning surcharges are now +2 emeralds at the first warning and +4 at the final warning.

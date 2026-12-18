@@ -18,6 +18,7 @@ final class BlacksmithCombatPolicy {
     static final double BOW_MIN_RANGE_SQUARED = 36;
     static final double BOW_MAX_RANGE_SQUARED = 576;
     static final int PATH_UPDATE_TICKS = 5;
+    static final double HOSTILE_DEFENSE_ACQUISITION_RANGE_SQUARED = 16.0 * 16.0;
 
     private BlacksmithCombatPolicy() {}
 
@@ -29,6 +30,11 @@ final class BlacksmithCombatPolicy {
 
     static boolean shouldDefendVillage(boolean isBaby) {
         return !isBaby;
+    }
+
+    static boolean shouldAcquireNearbyHostile(boolean hostile, boolean alive,
+                                              double distanceSquared) {
+        return hostile && alive && distanceSquared <= HOSTILE_DEFENSE_ACQUISITION_RANGE_SQUARED;
     }
 
     static boolean shouldWakeForNightDefense(boolean isNight, boolean hasUsableBed,

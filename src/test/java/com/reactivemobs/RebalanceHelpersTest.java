@@ -92,6 +92,10 @@ class RebalanceHelpersTest {
 
     @Test
     void hostileBlacksmithAttacksRequireAValidMeleeTargetAndUseProfessionGate() {
+        assertTrue(BlacksmithCombatPolicy.shouldAcquireNearbyHostile(true, true, 16 * 16));
+        assertFalse(BlacksmithCombatPolicy.shouldAcquireNearbyHostile(false, true, 1));
+        assertFalse(BlacksmithCombatPolicy.shouldAcquireNearbyHostile(true, false, 1));
+        assertFalse(BlacksmithCombatPolicy.shouldAcquireNearbyHostile(true, true, 16 * 16 + 1));
         assertTrue(BlacksmithCombatPolicy.shouldDefendVillage(false));
         assertFalse(BlacksmithCombatPolicy.shouldDefendVillage(true));
         assertTrue(BlacksmithCombatPolicy.shouldWakeForNightDefense(true, false, true));
