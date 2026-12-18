@@ -13,6 +13,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -25,6 +27,7 @@ import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.animal.equine.SkeletonHorse;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterials;
@@ -57,6 +60,8 @@ public final class Gearing {
     private static final String NETHER_TAG = "rm_nether_scaled";
     private static final String RARE_EFFECT_TAG = "rm_rare_effect_rolled";
     private static final String WITHER_BOW_TAG = "rm_wither_bow_rolled";
+    private static final String WITHER_HORSEMAN_ROLLED_TAG = "rm_wither_horseman_rolled";
+    private static final String WITHER_HORSEMAN_TAG = "rm_wither_horseman";
     private static final List<Holder<MobEffect>> RARE_EFFECTS = List.of(
             MobEffects.FIRE_RESISTANCE, MobEffects.MOVEMENT_SPEED,
             MobEffects.JUMP, MobEffects.REGENERATION);
@@ -121,9 +126,12 @@ public final class Gearing {
         ensureSkeletonBow(mob);
         maybeGiveWitherSkeletonBow(mob);
         ensureVanillaPlayerKnockback(mob);
+        if (mob instanceof WitherSkeleton witherSkeleton) {
+            maybeSpawnWitherSkeletonHorseman(witherSkeleton);
+        }
         if (level.dimension() == Level.END || mob instanceof ZombifiedPiglin) return;
         boolean applyEquipmentScaling = MobGearPolicy.shouldApplyEquipmentScaling(
-                mob.getSpawnType() != null && net.minecraft.world.entity.MobSpawnType.isSpawner(mob.getSpawnType()));
+                mob.getSpawnType() != null && EntitySpawnReason.isSpawner(mob.getSpawnType()));
         boolean netherScaling = level.dimension() == Level.NETHER && isNetherHostile(mob);
         if (!getsStats(mob) && !netherScaling) return;
         boolean alreadyScaled = mob.getTags().contains(TAG);
@@ -218,6 +226,41 @@ public final class Gearing {
         }
     }
 
+    private static void maybeSpawnWitherSkeletonHorseman(WitherSkeleton rider) {
+        if (!(rider.level() instanceof ServerLevel level)
+                || level.dimension() != Level.NETHER
+                || rider.getSpawnType() != EntitySpawnReason.NATURAL) return;
+        var data = rider.getPersistentData();
+        if (data.getBoolean(WITHER_HORSEMAN_ROLLED_TAG)) return;
+        data.putBoolean(WITHER_HORSEMAN_ROLLED_TAG, true);
+        if (!WitherHorsemanPolicy.shouldSpawn(true, true, true, false,
+                level.random.nextFloat())) return;
+
+        SkeletonHorse horse = net.minecraft.world.entity.EntityType.SKELETON_HORSE
+                .create(level, EntitySpawnReason.NATURAL);
+        if (horse == null) return;
+        horse.moveTo(rider.getX(), rider.getY(), rider.getZ(), rider.getYRot(), 0.0F);
+        horse.finalizeSpawn(level, level.getCurrentDifficultyAt(horse.blockPosition()),
+                EntitySpawnReason.NATURAL, null);
+        if (!level.addFreshEntity(horse)) return;
+        if (!rider.startRiding(horse, true, true)) {
+            horse.discard();
+            return;
+        }
+
+        rider.setPersistenceRequired();
+        horse.setPersistenceRequired();
+        rider.getPersistentData().putBoolean(WITHER_HORSEMAN_TAG, true);
+        Item weapon = WitherHorsemanPolicy.shouldUseBow(level.random.nextFloat())
+                ? Items.BOW : Items.IRON_SPEAR;
+        rider.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapon));
+        rider.setDropChance(EquipmentSlot.MAINHAND, 0.085F);
+        if (weapon == Items.BOW) {
+            rider.goalSelector.addGoal(3,
+                    new RangedBowAttackGoal<>(rider, 1.0, 20, 15.0F));
+        }
+    }
+
     private static void ensureVanillaPlayerKnockback(Mob mob) {
         String typeId = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
                 .getKey(mob.getType()).toString();
@@ -269,6 +312,7 @@ public final class Gearing {
     private static void applyMobGear(Mob mob, float score, float diff, RandomSource rnd,
                                      boolean netherScaling) {
         if (mob instanceof WitherSkeleton) {
+            applyArmorGear(mob, score, diff, rnd);
             applyEquipmentGear(mob, score, diff, rnd, netherScaling);
             return;
         }

@@ -111,6 +111,19 @@ class RebalanceHelpersTest {
     }
 
     @Test
+    void witherHorsemenOnlyRollForNaturalNetherWitherSkeletonSpawns() {
+        assertTrue(WitherHorsemanPolicy.shouldSpawn(true, true, true, false, 0.149f));
+        assertFalse(WitherHorsemanPolicy.shouldSpawn(true, true, true, false, 0.15f));
+        assertFalse(WitherHorsemanPolicy.shouldSpawn(false, true, true, false, 0.01f));
+        assertFalse(WitherHorsemanPolicy.shouldSpawn(true, false, true, false, 0.01f));
+        assertFalse(WitherHorsemanPolicy.shouldSpawn(true, true, false, false, 0.01f));
+        assertFalse(WitherHorsemanPolicy.shouldSpawn(true, true, true, true, 0.01f));
+        assertTrue(WitherHorsemanPolicy.shouldUseBow(0.0f));
+        assertTrue(WitherHorsemanPolicy.shouldUseBow(0.499f));
+        assertFalse(WitherHorsemanPolicy.shouldUseBow(0.5f));
+    }
+
+    @Test
     void villageGolemsKeepBackingUpVillagersAgainstTheAttacker() {
         assertTrue(VillageGolemDefensePolicy.shouldContinueDefense(
                 true, true, true, 100, 200));

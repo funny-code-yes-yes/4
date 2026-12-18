@@ -1,8 +1,12 @@
-# Harder Than Hardcore HTHv0.2.27 (Prototype)
+# Harder Than Hardcore HTHv0.3.0 (Minecraft 26.1.2 / NeoForge)
 
-NeoForge 1.21.1 · Java 21. The core feature set is in place; this release begins focused bug-fixing and refinement.
+NeoForge 26.1.2 · Java 25. This release ports the mod from Minecraft 1.21.1 and removes skeleton soul-terrain healing.
 
-This is a separate NeoForge port; the repository root remains the Forge 1.20.1 project. It targets Minecraft 1.21.1, NeoForge 21.1.268, and Java 21.
+## 0.3.0 changes
+- Ported the mod to Minecraft 26.1.2 and NeoForge.
+- Removed skeleton regeneration and soul-sand/soul-soil seeking.
+- 15% of naturally spawned Nether wither skeletons now ride skeleton horses and carry either bows or iron spears.
+- Wither skeleton armor now scales with nearby player gear.
 
 ## 0.2.27 changes
 - Proactive village enforcers now defend against all hostile mobs instead of only zombies.
@@ -12,7 +16,7 @@ This is a separate NeoForge port; the repository root remains the Forge 1.20.1 p
 - Exile bossbars switch to a newly identified village when entering it rather than temporarily sticking to a nearby village.
 - Golems immediately target hostile mobs that target or hurt a villager or golem, maintain backup through vanilla target changes, and renew pursuit while the threat stays nearby without resetting the path on repeated hits.
 
-Build from this directory with `gradle test build`. The mod jar is written to `build/libs/`.
+Build from this directory with `gradle test build` using Java 25 and Gradle 9.2.1. The mod jar is written to `build/libs/`.
 
 The port carries the root project's mob scaling, retreat/reinforcement, digging and route-opening, spider web, animal retaliation/panic, golem, looting, theft, and drop behaviors. Nether-hostile piglins, piglin brutes, hoglins, blazes, ghasts, magma cubes, and wither skeletons dynamically scale to nearby player gear and difficulty in the Nether only. Piglins use gold armor only, with player-gear-based enchantment scaling; zombified piglins are left entirely vanilla. When a pickaxe-wielding zombie cannot reach a player, it mines nearby eligible blocks using vanilla break progress, including tool speed, hardness, correct-tool status, Efficiency, Haste/Conduit Power, Mining Fatigue, water/Aqua Affinity, and airborne penalties. Each block is within a 4.5-block reach. Shovel zombies build toward elevated players with a limited supply of eight dirt, placing sequential one-block steps ahead of themselves and climbing each step before placing the next. Shovel zombies do not mine; pickaxe zombies only mine and never build. Pickaxe zombies acquire hidden players through walls within the same 22-block range. Melee mobs can attack within 2.5 blocks of entity reach (half a block shorter than player reach); nearby mobs jump toward elevated targets or when blocked while pursuing them. Villagers refuse to trade for five minutes after a player steals or kills an iron golem. Zombies, creepers, and skeletons have a 1% chance of receiving one infinite beneficial effect; this scales to 3% when a nearby player wears full netherite armor. Spiders web players only within 4.5 blocks, and those webs remain until broken.
 

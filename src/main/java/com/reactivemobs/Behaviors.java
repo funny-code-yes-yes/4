@@ -162,7 +162,6 @@ public final class Behaviors {
     public static void onServerStopped(ServerStoppedEvent event) {
         FLEEING.clear();
         HOSTILE_DOOR_GOALS.clear();
-        SOUL_TERRAIN_SEEKS.clear();
         HOSTILE_CD.clear();
         ANGRY_COWS.clear();
         ANGRY_HORSES.clear();
@@ -200,18 +199,6 @@ public final class Behaviors {
     }
 
     private record GolemRetreat(Path path, Vec3 position) {}
-
-    private static final class SoulTerrainSeek {
-        private final ResourceKey<Level> dimension;
-        private BlockPos target;
-        private long nextSearch;
-        private boolean navigating;
-
-        private SoulTerrainSeek(ResourceKey<Level> dimension) {
-            this.dimension = dimension;
-        }
-    }
-    private static final Map<UUID, SoulTerrainSeek> SOUL_TERRAIN_SEEKS = new HashMap<>();
 
     private static final class ToolDigProgress {
         ResourceKey<Level> dimension;
@@ -360,15 +347,6 @@ public final class Behaviors {
     private static void startCooldown(Map<UUID, TickCooldown> cooldowns, UUID entityId,
                                       ResourceKey<Level> dimension, long now) {
         cooldowns.put(entityId, new TickCooldown(dimension, now));
-    }
-
-    private static SoulTerrainSeek soulTerrainSeek(ServerLevel level, UUID skeletonId) {
-        SoulTerrainSeek seek = SOUL_TERRAIN_SEEKS.get(skeletonId);
-        if (seek == null || !seek.dimension.equals(level.dimension())) {
-            seek = new SoulTerrainSeek(level.dimension());
-            SOUL_TERRAIN_SEEKS.put(skeletonId, seek);
-        }
-        return seek;
     }
 
     @SubscribeEvent
@@ -950,7 +928,6 @@ public final class Behaviors {
         SHIELD_BLOCKED_HITS.entrySet().removeIf(entry ->
                 entry.getValue().dimension().equals(level.dimension()) && entry.getValue().tick() < now);
         runFleeing(level, now);
-        runSoulTerrainRecovery(level, now);
         if (now % 5 != 0) return;
 
         runAngryCows(level, now);
@@ -1189,24 +1166,6 @@ public final class Behaviors {
 
     private static void repathFlee(ServerLevel level, PathfinderMob mob, Flee f, long now) {
         Vec3 from = fleeOrigin(level, mob, f);
-        if (mob instanceof AbstractSkeleton skeleton && skeleton.getHealth() < skeleton.getMaxHealth()) {
-            SoulTerrainSeek seek = soulTerrainSeek(level, skeleton.getUUID());
-            if (seek.target == null && now >= seek.nextSearch) {
-                seek.target = findSoulTerrain(level, skeleton);
-                seek.nextSearch = now + 100;
-            }
-            BlockPos soul = seek.target;
-            if (soul != null && isSoulTerrain(level.getBlockState(soul))) {
-                BlockPos feet = soul.above();
-                double currentThreatDistance = mob.position().distanceToSqr(from);
-                double destinationThreatDistance = Vec3.atBottomCenterOf(feet).distanceToSqr(from);
-                if (destinationThreatDistance > currentThreatDistance + 4.0) {
-                    Path soulPath = mob.getNavigation().createPath(feet, 0);
-                    if (soulPath != null && soulPath.canReach()
-                            && mob.getNavigation().moveTo(soulPath, f.speed)) return;
-                }
-            }
-        }
         // Random-away positions can occasionally be unreachable. Try several
         // independent candidates before falling back to a direct escape vector.
         for (int attempt = 0; attempt < 4; attempt++) {
@@ -1490,122 +1449,6 @@ public final class Behaviors {
                     || !GolemStandoffPolicy.isSafeRetreatPosition(
                             retreatBounds.distanceToSqr(player.getEyePosition()))) continue;
             return new GolemRetreat(path, position);
-        }
-        return null;
-    }
-
-    private static void runSoulTerrainRecovery(ServerLevel level, long now) {
-        if (now % 10 != 0) return;
-        for (Entity entity : level.getAllEntities()) {
-            if (!(entity instanceof AbstractSkeleton skeleton) || !skeleton.isAlive()) continue;
-            UUID id = skeleton.getUUID();
-            if (skeleton.getHealth() >= skeleton.getMaxHealth()) {
-                SoulTerrainSeek finished = SOUL_TERRAIN_SEEKS.remove(id);
-                if (finished != null && finished.navigating) skeleton.getNavigation().stop();
-                continue;
-            }
-            SoulTerrainSeek seek = soulTerrainSeek(level, id);
-            if (isSoulTerrain(level.getBlockState(skeleton.blockPosition().below()))) {
-                MobEffectInstance regen = skeleton.getEffect(MobEffects.REGENERATION);
-                if (regen == null || regen.getAmplifier() < 0 || regen.getDuration() <= 30) {
-                    skeleton.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 0, false, true, true));
-                }
-            }
-            if (skeleton.getTarget() != null) {
-                if (seek.navigating) skeleton.getNavigation().stop();
-                seek.navigating = false;
-                seek.target = null;
-                seek.nextSearch = now + 40;
-                continue;
-            }
-            if (FLEEING.containsKey(id)) {
-                if (seek.target != null && !isSoulTerrain(level.getBlockState(seek.target))) {
-                    seek.target = null;
-                    seek.nextSearch = now + 40;
-                }
-                seek.navigating = false;
-                continue;
-            }
-            if (seek.target != null) {
-                if (!isSoulTerrain(level.getBlockState(seek.target))) {
-                    if (seek.navigating) skeleton.getNavigation().stop();
-                    seek.target = null;
-                    seek.navigating = false;
-                    seek.nextSearch = now + 20;
-                } else if (isSoulTerrain(level.getBlockState(skeleton.blockPosition().below()))) {
-                    seek.target = null;
-                    seek.navigating = false;
-                    seek.nextSearch = now + 100;
-                } else if (skeleton.getNavigation().isDone() && now >= seek.nextSearch) {
-                    seek.target = null;
-                    seek.navigating = false;
-                }
-            }
-            if (seek.target == null && now >= seek.nextSearch) {
-                seek.target = findSoulTerrain(level, skeleton);
-                // A failed search is the expensive, repeated case (no soul terrain nearby): back off.
-                seek.nextSearch = now + (seek.target == null ? 400 : 100);
-                if (seek.target == null) {
-                    seek.navigating = false;
-                    continue;
-                }
-            }
-            if (seek.target != null && (!seek.navigating || skeleton.getNavigation().isDone())) {
-                Path path = skeleton.getNavigation().createPath(seek.target.above(), 0);
-                if (path != null && path.canReach()) {
-                    skeleton.getNavigation().moveTo(path, 1.0);
-                    seek.navigating = true;
-                } else {
-                    seek.target = null;
-                    seek.navigating = false;
-                    seek.nextSearch = now + 40;
-                }
-            }
-        }
-        SOUL_TERRAIN_SEEKS.entrySet().removeIf(entry ->
-                entry.getValue().dimension.equals(level.dimension())
-                        && level.getEntity(entry.getKey()) == null);
-    }
-
-    private static boolean isSoulTerrain(BlockState state) {
-        return state.is(Blocks.SOUL_SAND) || state.is(Blocks.SOUL_SOIL);
-    }
-
-    private static final int SOUL_SEARCH_RADIUS = 40;
-    private static final int SOUL_SEARCH_HEIGHT = 12;
-    private static final int SOUL_SEARCH_PATH_ATTEMPTS = 6;
-
-    /**
-     * Search loaded terrain only; never force-load chunks to find a healing destination.
-     * Candidates are gathered cheaply, then only the nearest few get a pathfinding query.
-     */
-    private static BlockPos findSoulTerrain(ServerLevel level, AbstractSkeleton skeleton) {
-        BlockPos origin = skeleton.blockPosition();
-        List<BlockPos> candidates = new ArrayList<>();
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        int radiusSquared = SOUL_SEARCH_RADIUS * SOUL_SEARCH_RADIUS;
-        for (int dx = -SOUL_SEARCH_RADIUS; dx <= SOUL_SEARCH_RADIUS; dx++) {
-            for (int dz = -SOUL_SEARCH_RADIUS; dz <= SOUL_SEARCH_RADIUS; dz++) {
-                if (dx * dx + dz * dz > radiusSquared) continue;
-                int x = origin.getX() + dx;
-                int z = origin.getZ() + dz;
-                if (!level.getChunkSource().hasChunk(x >> 4, z >> 4)) continue;
-                for (int dy = -SOUL_SEARCH_HEIGHT; dy <= SOUL_SEARCH_HEIGHT; dy++) {
-                    cursor.set(x, origin.getY() + dy, z);
-                    if (!level.isInWorldBounds(cursor) || !isSoulTerrain(level.getBlockState(cursor))) continue;
-                    BlockPos feet = cursor.above();
-                    if (!level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()) continue;
-                    candidates.add(cursor.immutable());
-                }
-            }
-        }
-        candidates.sort(Comparator.comparingDouble(
-                candidate -> skeleton.distanceToSqr(Vec3.atBottomCenterOf(candidate.above()))));
-        int attempts = 0;
-        for (BlockPos candidate : candidates) {
-            if (attempts++ >= SOUL_SEARCH_PATH_ATTEMPTS) break;
-            Path path = skeleton.getNavigation().createPath(candidate.above(), 0);
-            if (path != null && path.canReach()) return candidate;
         }
         return null;
     }

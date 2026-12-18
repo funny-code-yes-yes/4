@@ -1,26 +1,24 @@
-modLoader="javafml"
-loaderVersion="[4,)"
 license="MIT"
 
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
-displayName="Harder Than Hardcore"
+displayName="${mod_name}"
 description='''
-Harder Than Hardcore is a 1.21.1 NeoForge prototype focused on tougher mobs, village reputation, and survival challenge.
+Harder Than Hardcore for Minecraft 26.1.2 and NeoForge. Tougher mobs, village reputation, and survival challenge.
 
 '''
 
 [[dependencies.${mod_id}]]
 modId="neoforge"
 type="required"
-versionRange="[21.1.0,)"
+versionRange="[${neo_version},)"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="minecraft"
 type="required"
-versionRange="[1.21.1,1.22)"
+versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
